@@ -697,7 +697,7 @@ void PlaylistDatabase::clearRecentPlays() {
     }
 }
 
-void PlaylistDatabase::recordDownload(const MusicInfo &music, const QString &filePath)
+bool PlaylistDatabase::recordDownload(const MusicInfo &music, const QString &filePath)
 {
     QMutexLocker locker(&m_mutex);
 
@@ -708,15 +708,17 @@ void PlaylistDatabase::recordDownload(const MusicInfo &music, const QString &fil
         VALUES (:mid, :title, :artist, :album, :duration, :cover, :path, datetime('now'))
     )");
     query.bindValue(":mid", music.id);
-    query.bindValue(":title", music.title);
-    query.bindValue(":artist", music.artist);
-    query.bindValue(":album", music.album);
+    query.bindValue(":title", music.title.isNull() ? QStringLiteral("") : music.title);
+    query.bindValue(":artist", music.artist.isNull() ? QStringLiteral("") : music.artist);
+    query.bindValue(":album", music.album.isNull() ? QStringLiteral("") : music.album);
     query.bindValue(":duration", music.duration);
-    query.bindValue(":cover", music.coverUrl);
+    query.bindValue(":cover", music.coverUrl.isNull() ? QStringLiteral("") : music.coverUrl);
     query.bindValue(":path", filePath);
 
-    if (!query.exec())
-        qWarning() << "Failed to record download:" << query.lastError().text();
+    if (query.exec())
+        return true;
+    qWarning() << "保存下载记录失败：" << query.lastError().text();
+    return false;
 }
 
 QList<MusicInfo> PlaylistDatabase::getDownloads()

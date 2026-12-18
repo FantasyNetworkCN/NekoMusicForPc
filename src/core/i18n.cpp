@@ -263,11 +263,11 @@ static QMap<QString, QString> zhCN()
     m["clearDownloadsConfirm"] = QStringLiteral("确认清空所有下载记录并删除本地文件？该操作不可撤销！");
     m["clearDownloadsSuccess"] = QStringLiteral("下载记录已清空");
     m["downloadMusic"] = QStringLiteral("下载");
-    m["downloadStarted"] = QStringLiteral("下载已开始");
+    m["downloadStarted"] = QStringLiteral("已加入下载队列");
     m["alreadyDownloaded"] = QStringLiteral("该歌曲已下载");
     m["downloadFolderHint"] = QStringLiteral("保存位置：%1");
     m["downloadAll"] = QStringLiteral("下载全部");
-    m["batchDownloadStarted"] = QStringLiteral("已开始下载 %1 首歌曲");
+    m["batchDownloadStarted"] = QStringLiteral("已将 %1 首歌曲加入下载队列");
     m["allSongsDownloaded"] = QStringLiteral("所有歌曲均已下载");
 
     // --- 批量编辑模式（单曲列表）---
@@ -939,11 +939,11 @@ static QMap<QString, QString> nyaCN()
     m["clearDownloadsConfirm"] = QStringLiteral("真的要清空所有下载并删掉本地文件吗？找不回来啦喵！");
     m["clearDownloadsSuccess"] = QStringLiteral("下载记录已清空喵~");
     m["downloadMusic"] = QStringLiteral("下载喵");
-    m["downloadStarted"] = QStringLiteral("开始帮你搬歌啦喵~");
+    m["downloadStarted"] = QStringLiteral("已经排好队啦喵~");
     m["alreadyDownloaded"] = QStringLiteral("这首歌已经下载过啦喵~");
     m["downloadFolderHint"] = QStringLiteral("文件藏在：%1 喵");
     m["downloadAll"] = QStringLiteral("全部抱回家喵");
-    m["batchDownloadStarted"] = QStringLiteral("已经开始帮你搬 %1 首歌啦喵~");
+    m["batchDownloadStarted"] = QStringLiteral("%1 首歌已经排好队啦喵~");
     m["allSongsDownloaded"] = QStringLiteral("这些歌都已经下载过啦喵~");
 
     // --- 批量编辑模式（单曲列表）---
@@ -1602,11 +1602,11 @@ static QMap<QString, QString> enUS()
     m["clearDownloadsConfirm"] = "Clear all download records and delete local files? This cannot be undone.";
     m["clearDownloadsSuccess"] = "Downloads cleared";
     m["downloadMusic"] = "Download";
-    m["downloadStarted"] = "Download started";
+    m["downloadStarted"] = "Download queued";
     m["alreadyDownloaded"] = "This song is already downloaded";
     m["downloadFolderHint"] = "Saved to: %1";
     m["downloadAll"] = "Download All";
-    m["batchDownloadStarted"] = "Started downloading %1 songs";
+    m["batchDownloadStarted"] = "Queued %1 songs for download";
     m["allSongsDownloaded"] = "All songs are already downloaded";
 
     // --- Batch edit mode (song lists) ---

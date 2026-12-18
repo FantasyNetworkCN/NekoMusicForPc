@@ -68,6 +68,7 @@ private:
     QLabel *m_titleLbl = nullptr;
     QLabel *m_countLbl = nullptr;
     QLabel *m_statusHintLbl = nullptr;
+    class QListWidget *m_failures = nullptr;
     QWidget *m_tabBar = nullptr;
     QPushButton *m_tabDownloading = nullptr;
     QPushButton *m_tabCompleted = nullptr;

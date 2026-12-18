@@ -9,7 +9,7 @@
 class ApiClient;
 #include "core/nekonetworkaccessmanager.h"
 class QNetworkReply;
-class QFile;
+class QTemporaryFile;
 
 /** 用户主动下载：保存到系统下载目录/NekoMusic，并记录到本地数据库 */
 class MusicDownloadManager : public QObject
@@ -48,30 +48,35 @@ signals:
     void downloadsChanged();
 
 private:
-    explicit MusicDownloadManager(QObject *parent = nullptr);
+    friend class DownloadTest;
+    explicit MusicDownloadManager(const QString &directory = {});
     ~MusicDownloadManager() override;
 
+    void scheduleNext();
     void startNext();
     void abortCurrentTransfer();
     void finishCurrent(bool success, const QString &error = {});
-    void copyCachedToDownload(const MusicInfo &music, const QString &cachePath);
+    void copyCachedToDownload(const QString &cachePath);
     void startNetworkDownload(const MusicInfo &music);
     /** 真正的网络下载；[startNetworkDownload] 会先把音质接口地址解析成固定媒体地址。 */
-    void startNetworkDownloadResolved(const MusicInfo &music, const QUrl &url);
+    void startNetworkDownloadResolved(const QUrl &url);
     void onNetworkProgress(qint64 bytesReceived, qint64 bytesTotal);
     void onNetworkFinished();
-    bool finalizeDownload(const MusicInfo &music, const QString &sourcePath,
-                          const QString &contentType = {});
-    void saveLyrics(const MusicInfo &music);
+    bool openTemporaryFile();
+    bool writeChunk(const QByteArray &data);
+    void finalizeDownload(qint64 expectedSize, const QString &contentType = {});
+    void saveLyrics(const MusicInfo &music, const QString &audioPath);
 
     ApiClient *m_apiClient = nullptr;
     NekoNetworkAccessManager *m_nam = nullptr;
     QNetworkReply *m_reply = nullptr;
-    QFile *m_file = nullptr;
+    QTemporaryFile *m_file = nullptr;
 
     QList<MusicInfo> m_queue;
     MusicInfo m_current;
-    QString m_tempPath;
+    const QString m_directory;
+    quint64 m_transferId = 0;
+    bool m_scheduled = false;
     bool m_busy = false;
     qint64 m_progressReceived = 0;
     qint64 m_progressTotal = 0;

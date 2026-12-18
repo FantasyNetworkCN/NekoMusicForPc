@@ -63,7 +63,7 @@ public:
     void clearRecentPlays();
 
     // Download Operations
-    void recordDownload(const MusicInfo &music, const QString &filePath);
+    bool recordDownload(const MusicInfo &music, const QString &filePath);
     QList<MusicInfo> getDownloads();
     QString getDownloadFilePath(int musicId);
     bool removeDownload(int musicId);

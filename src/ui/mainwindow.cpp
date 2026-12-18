@@ -1309,20 +1309,12 @@ void MainWindow::setupUi()
             &MainWindow::syncListPageDownloadState);
     connect(&downloadMgr, &MusicDownloadManager::downloadCompleted, this, [this](int) {
         syncListPageDownloadState();
-        if (m_batchDownloadRemain > 0) {
-            --m_batchDownloadRemain;
-            if (m_batchDownloadRemain == 0)
-                Toast::show(this, I18n::instance().tr(QStringLiteral("downloadComplete")),
-                            Toast::Success);
-        } else {
+        if (!MusicDownloadManager::instance().hasPendingDownloads())
             Toast::show(this, I18n::instance().tr(QStringLiteral("downloadComplete")), Toast::Success);
-        }
     });
     connect(&downloadMgr, &MusicDownloadManager::downloadFailed, this,
             [this](int, const QString &err) {
                 syncListPageDownloadState();
-                if (m_batchDownloadRemain > 0)
-                    --m_batchDownloadRemain;
                 Toast::show(this,
                             QStringLiteral("%1: %2")
                                 .arg(I18n::instance().tr(QStringLiteral("downloadFailed")), err),
@@ -3589,7 +3581,7 @@ void MainWindow::downloadMusic(const MusicInfo &info)
     }
 
     if (MusicDownloadManager::instance().downloadMusic(info)) {
-        Toast::show(this, I18n::instance().tr(QStringLiteral("downloadStarted")), Toast::Success);
+        Toast::show(this, I18n::instance().tr(QStringLiteral("downloadStarted")), Toast::Info);
     } else if (MusicDownloadManager::instance().isPending(info.id)) {
         Toast::show(this, I18n::instance().tr(QStringLiteral("downloadingStatus")), Toast::Info);
     }
@@ -3616,10 +3608,9 @@ void MainWindow::downloadAllMusic(const QList<MusicInfo> &songs)
         return;
     }
 
-    m_batchDownloadRemain = queued;
     Toast::show(this,
                 I18n::instance().tr(QStringLiteral("batchDownloadStarted")).arg(queued),
-                Toast::Success);
+                Toast::Info);
 }
 
 /** 批量编辑：批量下载直接复用「下载全部」的一次入队实现（内部已去重 + 一次 downloadsChanged） */

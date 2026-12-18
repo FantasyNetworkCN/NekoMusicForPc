@@ -1453,7 +1453,7 @@ void McpBridge::initHandlers()
                 return;
             }
             if (manager.downloadMusic(info)) {
-                done(true, QStringLiteral("已开始下载：%1 - %2").arg(info.title, info.artist),
+                done(true, QStringLiteral("已加入下载队列：%1 - %2").arg(info.title, info.artist),
                      QJsonObject{{QStringLiteral("music_id"), musicId},
                                  {QStringLiteral("status"), QStringLiteral("started")}});
             } else {

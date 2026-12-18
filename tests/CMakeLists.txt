@@ -46,6 +46,25 @@ set_tests_properties(amll-motion PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     TIMEOUT 15)
 
+add_executable(NekoMusicDownloadTest
+    "${PROJECT_SOURCE_DIR}/src/theme/thememanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/appearancesettings.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/shellbackdropsettings.cpp"
+    music_download.cpp
+    "${PROJECT_SOURCE_DIR}/src/core/apiclient.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/i18n.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/linuxtmpfscache.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/musicdownloader.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/musicdownloadmanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/musicurlresolver.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/nekonetworkaccessmanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/playlistdb.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/usermanager.cpp")
+target_include_directories(NekoMusicDownloadTest PRIVATE $<TARGET_PROPERTY:NekoMusic,INCLUDE_DIRECTORIES>)
+target_link_libraries(NekoMusicDownloadTest PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::Test)
+add_test(NAME music-download COMMAND NekoMusicDownloadTest)
+set_tests_properties(music-download PROPERTIES TIMEOUT 15)
+
 set(stem_sources
     stem_separation.cpp
     "${PROJECT_SOURCE_DIR}/src/core/apiclient.cpp"

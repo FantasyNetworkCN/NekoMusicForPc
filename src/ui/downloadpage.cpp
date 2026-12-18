@@ -21,6 +21,7 @@
 #include <QHBoxLayout>
 #include <QSizePolicy>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QButtonGroup>
 #include <QStackedWidget>
@@ -45,8 +46,27 @@ DownloadPage::DownloadPage(QWidget *parent)
 
     auto &mgr = MusicDownloadManager::instance();
     connect(&mgr, &MusicDownloadManager::downloadsChanged, this, &DownloadPage::refresh);
-    connect(&mgr, &MusicDownloadManager::downloadCompleted, this, &DownloadPage::refresh);
-    connect(&mgr, &MusicDownloadManager::downloadFailed, this, &DownloadPage::refresh);
+    // 失败信息在两个分区均可查看，同一首重试成功后清除。
+    auto clearFailure = [this](int id) {
+        for (int i = 0; i < m_failures->count(); ++i) {
+            if (m_failures->item(i)->data(Qt::UserRole).toInt() == id) {
+                delete m_failures->takeItem(i);
+                break;
+            }
+        }
+        m_failures->setVisible(m_failures->count() > 0);
+    };
+    connect(&mgr, &MusicDownloadManager::downloadCompleted, this, clearFailure);
+    connect(&mgr, &MusicDownloadManager::downloadFailed, this,
+            [this, clearFailure](int id, const QString &error) {
+                clearFailure(id);
+                auto *item = new QListWidgetItem(I18n::instance().tr(QStringLiteral("downloadFailed"))
+                                                 + QStringLiteral(": ") + error);
+                item->setData(Qt::UserRole, id);
+                item->setToolTip(item->text());
+                m_failures->insertItem(0, item);
+                m_failures->show();
+            });
     connect(&mgr, &MusicDownloadManager::downloadCancelled, this, [this](int) {
         Toast::show(this, I18n::instance().tr(QStringLiteral("downloadCancelled")), Toast::Info);
         refresh();
@@ -110,6 +130,12 @@ void DownloadPage::setupUi()
     connect(m_tabDownloading, &QPushButton::clicked, this, [this]() { setActiveTab(Tab::Downloading); });
     connect(m_tabCompleted, &QPushButton::clicked, this, [this]() { setActiveTab(Tab::Completed); });
     headerLay->addWidget(m_tabBar);
+
+    m_failures = new QListWidget(m_header);
+    m_failures->setMaximumHeight(72);
+    m_failures->setTextElideMode(Qt::ElideRight);
+    m_failures->hide();
+    headerLay->addWidget(m_failures);
 
     m_statusHintLbl = new QLabel(m_header);
     m_statusHintLbl->hide();
@@ -411,7 +437,8 @@ void DownloadPage::loadCompletedDownloads()
 
     const QList<MusicInfo> records = PlaylistDatabase::instance().getDownloads();
     for (const MusicInfo &info : records) {
-        if (!info.localPath.isEmpty() && QFile::exists(info.localPath))
+        const QFileInfo file(info.localPath);
+        if (file.isFile() && file.size() > 0)
             m_completedDownloads.append(info);
         else
             PlaylistDatabase::instance().removeDownload(info.id);

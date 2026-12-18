@@ -258,7 +258,6 @@ private:
 
     // Download state
     bool m_isDownloading = false;
-    int m_batchDownloadRemain = 0;
     /** 每次切歌递增；延后回调里若与当前不一致则丢弃，避免叠多个 singleShot 播错文件。 */
     quint64 m_enginePlaySeq = 0;
 
