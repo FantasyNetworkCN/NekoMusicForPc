@@ -262,7 +262,7 @@ Debian 安装包会在安装时注册 `x-scheme-handler/nekomusic`；客户端�
 
 ## 法律与声明
 
-- [用户协议](docs/user-agreement.md)
-- [隐私政策](docs/privacy-policy.md)
+用户协议与隐私政策由「Neko歌姬计划」服务端统一维护，客户端通过
+`GET /api/legal/documents` 获取，不再在本仓库保存本地正文文件。
 
 应用内可在「设置 → 关于」中查看上述文档；首次启动需阅读并同意后方可使用本软件。

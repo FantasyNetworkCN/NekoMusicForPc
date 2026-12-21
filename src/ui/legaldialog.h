@@ -10,6 +10,8 @@
 #include "core/legaltext.h"
 
 class QWidget;
+class QLabel;
+class QPushButton;
 
 /**
  * 只读长文弹窗：以可滚动的方式展示一篇法律文档（用户协议或隐私政策）。
@@ -38,4 +40,14 @@ class LegalConsentDialog : public QDialog
 
 public:
     explicit LegalConsentDialog(QWidget *parent = nullptr);
+
+private:
+    void refreshDocumentState();
+    bool ensureDocuments();
+
+    QLabel *m_statusLabel = nullptr;
+    QPushButton *m_retryBtn = nullptr;
+    QPushButton *m_agreementLink = nullptr;
+    QPushButton *m_privacyLink = nullptr;
+    QPushButton *m_agreeBtn = nullptr;
 };

@@ -2,44 +2,49 @@
 
 /**
  * @file legaltext.h
- * @brief 用户协议与隐私政策文案，以及同意状态管理
+ * @brief 全端统一法律文档（隐私政策 / 用户协议）远端获取、缓存与同意状态
  *
- * 文案随当前界面语言（中文 / 喵语回退中文 / 英文）返回，供设置页与首次启动
- * 弹窗展示。正文中的 `**文本**` 表示加粗，`\n` 表示换行，由展示层负责渲染。
+ * 文案由后端 `GET /api/legal/documents` 统一下发，客户端只做本地缓存与按当前语言选择译文。
  */
 
-#include <QList>
 #include <QString>
+#include <functional>
 
-/** 文档中的一个分节：小标题 + 正文。 */
-struct LegalSection
-{
-    QString title;
-    QString body;
-};
+class QObject;
 
-/** 一篇完整的法律文档。 */
+/** 单篇法律文档的当前语言译文。 */
 struct LegalDocument
 {
-    QString title;                  ///< 文档标题
-    QString version;                ///< 版本号展示文本
-    QString updated;                ///< 最近更新展示文本
-    QString intro;                  ///< 引言（支持 **加粗** 与换行）
-    QList<LegalSection> sections;   ///< 分节正文
-    QString footer;                 ///< 页脚备注
+    QString type;        ///< privacy_policy / user_agreement
+    QString locale;      ///< 实际命中的语言标签
+    QString title;       ///< 文档标题
+    QString summary;     ///< 标题下摘要
+    QString publishedAt; ///< 发布日期 YYYY-MM-DD
+    QString updatedAt;   ///< 更新日期 YYYY-MM-DD
+    QString effectiveAt; ///< 生效日期 YYYY-MM-DD
+    QString content;     ///< Markdown 正文
+
+    bool isValid() const { return !title.trimmed().isEmpty() || !content.trimmed().isEmpty(); }
 };
 
 namespace Legal
 {
 
-/** 当前协议版本号；版本变化时用于重新征求用户同意。 */
-constexpr const char *kVersion = "1.0";
+/** 启动时调用：读取上次缓存（若与当前 API 地址一致）。 */
+void initialize();
 
-/** 用户协议文案（跟随当前语言）。 */
+/** 异步从后端刷新法律文档并写入本地缓存；回调在主线程执行。 */
+void refresh(std::function<void(bool ok, const QString &message)> cb = nullptr, QObject *parent = nullptr);
+
+/** 同步刷新（用于首次启动同意前加载）；超时或失败返回 false。 */
+bool refreshBlocking(int timeoutMs = 8000);
+
+/** 当前语言译文；未加载时返回空文档（isValid() == false）。 */
 LegalDocument userAgreement();
-
-/** 隐私政策文案（跟随当前语言）。 */
 LegalDocument privacyPolicy();
+
+/** 最近一次成功获取的版本摘要；用于判断是否需要重新同意。 */
+QString revision();
 
 /** 是否已同意当前版本的用户协议与隐私政策。 */
 bool hasAcceptedConsent();

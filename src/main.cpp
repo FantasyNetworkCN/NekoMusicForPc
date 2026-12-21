@@ -367,13 +367,22 @@ int main(int argc, char *argv[])
         qWarning() << "[i18n] 语言表缺键" << missingI18nKeys.size() << "个:" << missingI18nKeys;
     }
 
-    // 首次启动：须先阅读并同意用户协议与隐私政策，否则退出
+    // 法律文档：启动时先读本地缓存；首次同意前若缓存不可用则同步拉取一次。
+    Legal::initialize();
+    const bool legalReady = Legal::userAgreement().isValid() && Legal::privacyPolicy().isValid();
+    if (!legalReady && !Legal::refreshBlocking(8000))
+        qWarning() << "NekoMusic: 无法加载隐私政策与用户协议，首次同意弹窗将提供重试。";
+
+    // 首次启动或法律文档版本变化：须先阅读并同意用户协议与隐私政策，否则退出
     if (!Legal::hasAcceptedConsent()) {
         LegalConsentDialog consentDialog;
         if (consentDialog.exec() != QDialog::Accepted)
             return 0;
         Legal::acceptConsent();
     }
+
+    // 非阻塞刷新：失败继续使用本地缓存（或刚同步到的内容）。
+    Legal::refresh(nullptr, &app);
 
     // 启动阶段计时：定位首屏到底慢在哪一步
     QElapsedTimer bootTimer;

@@ -535,6 +535,12 @@ static QMap<QString, QString> zhCN()
     m["legalViewPrivacy"] = QStringLiteral("查看《隐私政策》");
     m["legalAgree"] = QStringLiteral("同意并继续");
     m["legalDecline"] = QStringLiteral("不同意并退出");
+    m["legalPublishedLabel"] = QStringLiteral("发布日期");
+    m["legalEffectiveLabel"] = QStringLiteral("生效日期");
+    m["legalLoading"] = QStringLiteral("正在加载法律文档...");
+    m["legalLoadFailedTitle"] = QStringLiteral("无法加载法律文档");
+    m["legalLoadFailed"] = QStringLiteral("请检查网络连接后重试。");
+    m["legalRetry"] = QStringLiteral("重试");
     m["consentLoginText"] = QStringLiteral(
         "我已阅读并同意<a href=\"agreement\">《用户协议》</a>与<a href=\"privacy\">《隐私政策》</a>");
     m["consentRequired"] = QStringLiteral("请先阅读并同意《用户协议》与《隐私政策》");
@@ -1879,6 +1885,12 @@ static QMap<QString, QString> enUS()
     m["legalViewPrivacy"] = "View Privacy Policy";
     m["legalAgree"] = "Agree and Continue";
     m["legalDecline"] = "Decline and Exit";
+    m["legalPublishedLabel"] = "Published";
+    m["legalEffectiveLabel"] = "Effective";
+    m["legalLoading"] = "Loading legal documents...";
+    m["legalLoadFailedTitle"] = "Unable to load legal documents";
+    m["legalLoadFailed"] = "Please check your network connection and try again.";
+    m["legalRetry"] = "Retry";
     m["consentLoginText"] =
         "I have read and agree to the <a href=\"agreement\">User Agreement</a> and <a href=\"privacy\">Privacy Policy</a>";
     m["consentRequired"] = "Please read and agree to the User Agreement and Privacy Policy first";
