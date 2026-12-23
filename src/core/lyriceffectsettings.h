@@ -23,6 +23,9 @@ public:
     bool wordSweep() const { return m_wordSweep; }
     bool wordFloat() const { return m_wordFloat; }
     bool emphasisGlow() const { return m_emphasisGlow; }
+    qreal wordFadeWidth() const { return m_wordFadeWidth; }
+    bool hidePassedLines() const { return m_hidePassedLines; }
+    bool alwaysPostpositionBackground() const { return m_alwaysPostpositionBackground; }
     qreal springStrength() const { return m_springStrength; }
     qreal springDamping() const { return m_springDamping; }
 
@@ -40,6 +43,9 @@ public:
     void setWordSweep(bool enabled);
     void setWordFloat(bool enabled);
     void setEmphasisGlow(bool enabled);
+    void setWordFadeWidth(qreal width);
+    void setHidePassedLines(bool enabled);
+    void setAlwaysPostpositionBackground(bool enabled);
     void setSpringStrength(qreal scale);
     void setSpringDamping(qreal scale);
 
@@ -75,6 +81,9 @@ private:
     bool m_wordSweep = true;
     bool m_wordFloat = true;
     bool m_emphasisGlow = true;
+    qreal m_wordFadeWidth = 0.5;
+    bool m_hidePassedLines = false;
+    bool m_alwaysPostpositionBackground = false;
     qreal m_springStrength = 1.0;
     qreal m_springDamping = 1.0;
 

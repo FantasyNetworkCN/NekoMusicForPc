@@ -1,4 +1,6 @@
 #include "core/lyriceffectsettings.h"
+#include "core/lyrics.h"
+#include "core/lyricsprocessor.h"
 #include "ui/amllbackgroundwidget.h"
 #include "ui/amlllyricsview.h"
 
@@ -52,6 +54,33 @@ static qreal alphaCenterY(const QImage &image, const QRect &area)
     return sum > 0 ? weightedY / sum : -1.0;
 }
 
+static QRect alphaBounds(const QImage &image, int minAlpha = 20)
+{
+    int left = image.width();
+    int top = image.height();
+    int right = -1;
+    int bottom = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(row[x]) < minAlpha)
+                continue;
+            left = qMin(left, x);
+            top = qMin(top, y);
+            right = qMax(right, x);
+            bottom = qMax(bottom, y);
+        }
+    }
+    return right >= left && bottom >= top
+        ? QRect(QPoint(left, top), QPoint(right, bottom))
+        : QRect();
+}
+
+static QImage renderView(AmllLyricsView &view)
+{
+    return view.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -96,6 +125,126 @@ int main(int argc, char **argv)
                   && initial.blue() < mixing.blue() && mixing.blue() < finished.blue(),
               "不同封面颜色平滑交叉淡化");
         return failures ? 1 : 0;
+    }
+
+    {
+        QVariantMap ruby{{QStringLiteral("startTime"), 100},
+                         {QStringLiteral("endTime"), 300},
+                         {QStringLiteral("word"), QStringLiteral("かん")}};
+        QVariantMap word{{QStringLiteral("startTime"), 0},
+                         {QStringLiteral("endTime"), 800},
+                         {QStringLiteral("word"), QStringLiteral("漢")},
+                         {QStringLiteral("romanWord"), QStringLiteral("kan")},
+                         {QStringLiteral("obscene"), true},
+                         {QStringLiteral("ruby"), QVariantList{ruby}}};
+        QVariantMap line{{QStringLiteral("startTime"), 0},
+                         {QStringLiteral("endTime"), 1000},
+                         {QStringLiteral("isDuet"), true},
+                         {QStringLiteral("translatedLyric"), QStringLiteral("汉字")},
+                         {QStringLiteral("romanLyric"), QStringLiteral("kanji")},
+                         {QStringLiteral("words"), QVariantList{word}}};
+        QVariantMap rich{{QStringLiteral("lines"), QVariantList{line}}};
+        QVariantMap payload{{QStringLiteral("lyricsRich"), rich}};
+        const auto parsed = LyricsParser::parsePayload(payload);
+        check(parsed.size() == 1 && parsed.first().duet
+                  && parsed.first().translation == QStringLiteral("汉字")
+                  && parsed.first().romanization == QStringLiteral("kanji")
+                  && parsed.first().words.size() == 1
+                  && parsed.first().words.first().romanization
+                      == QStringLiteral("kan")
+                  && parsed.first().words.first().obscene
+                  && parsed.first().words.first().ruby.size() == 1
+                  && parsed.first().words.first().ruby.first().text
+                      == QStringLiteral("かん"),
+              "解析 AMLL 对唱、逐词罗马音、注音与不雅词标记");
+    }
+
+    {
+        LyricLine main;
+        main.time = 1000;
+        main.endTime = 2000;
+        main.text = QStringLiteral("主唱");
+        main.words = {{1000, 2000, QStringLiteral("主唱")}};
+        LyricLine bg;
+        bg.time = 800;
+        bg.endTime = 2500;
+        bg.text = QStringLiteral("合声");
+        bg.background = true;
+        bg.words = {{800, 2500, QStringLiteral("合声")}};
+        LyricLine extraBg = bg;
+        extraBg.time = 2200;
+        extraBg.endTime = 2600;
+        extraBg.words = {{2200, 2600, QStringLiteral("合声")}};
+
+        LyricsProcessor::OptimizeOptions options;
+        options.tryAdvanceStartTime = false;
+        const auto grouped = LyricsProcessor::process(
+            {main, bg, extraBg}, options);
+        check(grouped.lines.size() == 3
+                  && grouped.lines.at(0).time == 800
+                  && grouped.lines.at(0).endTime == 2500
+                  && grouped.lines.at(1).background
+                  && grouped.lines.at(1).time == 800
+                  && grouped.lines.at(1).endTime == 2500
+                  && !grouped.lines.at(2).background,
+              "同步主歌词与合声时间并合并连续合声行");
+
+        LyricLine first;
+        first.time = 0;
+        first.endTime = 1200;
+        first.text = QStringLiteral("A");
+        LyricLine second;
+        second.time = 1100;
+        second.endTime = 2000;
+        second.text = QStringLiteral("B");
+        const auto cleaned = LyricsProcessor::optimize(
+            {first, second}, options);
+        check(cleaned.size() == 2 && cleaned.first().endTime == 1100,
+              "清理非刻意的短重叠");
+
+        LyricLine firstOverlap;
+        firstOverlap.time = 0;
+        firstOverlap.endTime = 2000;
+        firstOverlap.text = QStringLiteral("A");
+        LyricLine secondOverlap;
+        secondOverlap.time = 1500;
+        secondOverlap.endTime = 2600;
+        secondOverlap.text = QStringLiteral("B");
+        const auto keptOverlap = LyricsProcessor::optimize(
+            {firstOverlap, secondOverlap}, options);
+        check(keptOverlap.first().endTime == 2000,
+              "保留至少 500ms 的有意重叠");
+
+        LyricLine earlyA;
+        earlyA.time = 0;
+        earlyA.endTime = 1000;
+        earlyA.text = QStringLiteral("A");
+        LyricLine earlyB;
+        earlyB.time = 2000;
+        earlyB.endTime = 3000;
+        earlyB.text = QStringLiteral("B");
+        LyricsProcessor::OptimizeOptions advanceOptions = options;
+        advanceOptions.tryAdvanceStartTime = true;
+        const auto advanced = LyricsProcessor::optimize(
+            {earlyA, earlyB}, advanceOptions);
+        check(advanced.size() == 2 && advanced.at(1).time == 1400,
+              "按 AMLL 策略提前点亮下一句");
+
+        LyricLine masked;
+        masked.time = 0;
+        masked.endTime = 1000;
+        masked.text = QStringLiteral("Fuck you");
+        masked.words = {{0, 1000, QStringLiteral("Fuck you"), QString(),
+                         true, {}}};
+        const auto fullMask = LyricsProcessor::process(
+            {masked}, options, LyricsProcessor::MaskMode::FullMask);
+        const auto partialMask = LyricsProcessor::process(
+            {masked}, options, LyricsProcessor::MaskMode::PartialMask);
+        check(fullMask.lines.first().words.first().text
+                  == QStringLiteral("**** ***")
+                  && partialMask.lines.first().words.first().text
+                      == QStringLiteral("F*** **u"),
+              "完整与部分不雅词遮罩均按 AMLL 规则生效");
     }
 
     {
@@ -170,6 +319,9 @@ int main(int argc, char **argv)
 
     {
         auto &effects = LyricEffectSettings::instance();
+        const bool savedWordSweep = effects.wordSweep();
+        const bool savedEmphasisGlow = effects.emphasisGlow();
+        const bool savedDistanceBlur = effects.distanceBlur();
         effects.setWordSweep(false);
         effects.setEmphasisGlow(false);
         effects.setDistanceBlur(false);
@@ -249,6 +401,193 @@ int main(int argc, char **argv)
         check(after > 0 && qAbs(firstFrame - before) < 1.0
                   && before > during + 8.0 && during > after + 8.0,
               "自动切行连续上移，不在换句首帧瞬移");
+        effects.setWordSweep(savedWordSweep);
+        effects.setEmphasisGlow(savedEmphasisGlow);
+        effects.setDistanceBlur(savedDistanceBlur);
+    }
+
+    {
+        AmllLyricsView left;
+        AmllLyricsView right;
+        left.resize(460, 260);
+        right.resize(460, 260);
+        left.setTextStyle(Qt::white, QColor(255, 255, 255, 90), Qt::white, 40);
+        right.setTextStyle(Qt::white, QColor(255, 255, 255, 90), Qt::white, 40);
+        LyricLine normal;
+        normal.time = 0;
+        normal.endTime = 2000;
+        normal.text = QStringLiteral("A");
+        normal.words = {{0, 2000, normal.text}};
+        left.setLyrics({normal});
+        LyricLine duet = normal;
+        duet.duet = true;
+        right.setLyrics({duet});
+        left.setPosition(500, true);
+        right.setPosition(500, true);
+        left.show();
+        right.show();
+        QTest::qWait(520);
+        const QRect leftBounds = alphaBounds(renderView(left));
+        const QRect rightBounds = alphaBounds(renderView(right));
+        check(!leftBounds.isEmpty() && !rightBounds.isEmpty()
+                  && leftBounds.center().x() < 200
+                  && rightBounds.center().x() > 260,
+              "对唱歌词行按 AMLL 规则右对齐并保留左右安全边距");
+    }
+
+    {
+        auto makeChorusView = [](AmllLyricsView &view, bool withChorus) {
+            view.setEnableSpring(false);
+            view.resize(520, 300);
+            view.setTextStyle(Qt::white, QColor(255, 255, 255, 80), Qt::white, 40);
+            LyricLine main;
+            main.time = 1000;
+            main.endTime = 3000;
+            main.text = QStringLiteral("Main line");
+            main.words = {{1000, 1500, QStringLiteral("Main")},
+                          {1500, 3000, QStringLiteral(" line")}};
+            QVector<LyricLine> lines{main};
+            if (withChorus) {
+                LyricLine chorus;
+                chorus.time = 1000;
+                chorus.endTime = 3000;
+                chorus.background = true;
+                chorus.text = QStringLiteral("Harmony");
+                chorus.words = {{1000, 3000, chorus.text}};
+                lines.append(chorus);
+            }
+            view.setLyrics(lines);
+        };
+        AmllLyricsView plain;
+        AmllLyricsView chorus;
+        makeChorusView(plain, false);
+        makeChorusView(chorus, true);
+        plain.setPlaying(true);
+        chorus.setPlaying(true);
+        plain.setPosition(0, true);
+        chorus.setPosition(0, true);
+        plain.show();
+        chorus.show();
+        QTest::qWait(520);
+        check(differingPixels(renderView(plain), renderView(chorus)) == 0,
+              "播放中非当前歌词组的合声不占位也不提前显示");
+        plain.setPosition(1600, true);
+        chorus.setPosition(1600, true);
+        QTest::qWait(650);
+        const QImage plainImage = renderView(plain);
+        const QImage chorusImage = renderView(chorus);
+        check(differingPixels(plainImage, chorusImage) > 120,
+              "主歌词激活时合声随组展开并显示");
+    }
+
+    {
+        AmllLyricsView first;
+        first.setEnableSpring(false);
+        first.resize(480, 300);
+        first.setTextStyle(Qt::white, QColor(255, 255, 255, 80), Qt::white, 40);
+        LyricLine main;
+        main.time = 1000;
+        main.endTime = 3000;
+        main.text = QStringLiteral("Main");
+        main.words = {{2000, 3000, QStringLiteral("Main")}};
+        LyricLine chorus;
+        chorus.time = 1000;
+        chorus.endTime = 3000;
+        chorus.background = true;
+        chorus.text = QStringLiteral("Harmony");
+        chorus.words = {{1000, 1500, QStringLiteral("Harmony")}};
+        first.setLyrics({main, chorus});
+        first.setPlaying(true);
+        first.setPosition(1500, true);
+        first.show();
+        QTest::qWait(80);
+        const QImage aboveImage = renderView(first);
+        first.setAlwaysPostpositionBackground(true);
+        const QImage belowImage = renderView(first);
+        check(differingPixels(aboveImage, belowImage) > 100,
+              "合声早于主歌词开始时可按选项固定显示在主歌词下方");
+    }
+
+    {
+        AmllLyricsView base;
+        AmllLyricsView rich;
+        base.resize(420, 320);
+        rich.resize(420, 320);
+        base.setTextStyle(Qt::white, QColor(255, 255, 255, 80), Qt::white, 44);
+        rich.setTextStyle(Qt::white, QColor(255, 255, 255, 80), Qt::white, 44);
+        LyricLine plainLine;
+        plainLine.time = 0;
+        plainLine.endTime = 2400;
+        plainLine.text = QStringLiteral("漢");
+        plainLine.words = {{0, 2400, QStringLiteral("漢")}};
+        LyricLine rubyLine = plainLine;
+        rubyLine.words[0].ruby = {{0, 1200, QStringLiteral("かん")}};
+        LyricLine wordRoman = plainLine;
+        wordRoman.words[0].romanization = QStringLiteral("kan");
+        LyricLine subLines = plainLine;
+        subLines.translation = QStringLiteral("汉字");
+        subLines.romanization = QStringLiteral("kanji");
+
+        base.setLyrics({plainLine});
+        base.setPosition(600, true);
+        base.show();
+        QTest::qWait(520);
+        const QImage baseImage = renderView(base);
+
+        rich.setLyrics({rubyLine});
+        rich.setPosition(600, true);
+        rich.show();
+        QTest::qWait(520);
+        check(differingPixels(baseImage, renderView(rich)) > 50,
+              "AMLL 注音显示在主字形上方");
+
+        rich.setLyrics({wordRoman});
+        rich.setPosition(600, true);
+        QTest::qWait(520);
+        check(differingPixels(baseImage, renderView(rich)) > 40,
+              "逐词罗马音显示在对应歌词词下方");
+
+        rich.setLyrics({subLines});
+        rich.setPosition(600, true);
+        QTest::qWait(520);
+        check(differingPixels(baseImage, renderView(rich)) > 80,
+              "翻译与整行罗马音按翻译在前、音译在后显示");
+
+        rich.setLyrics({plainLine});
+        rich.setPosition(600, true);
+        QTest::qWait(520);
+        rich.setWordFadeWidth(0.1);
+        const QImage narrowFade = renderView(rich);
+        rich.setWordFadeWidth(1.0);
+        const QImage wideFade = renderView(rich);
+        check(differingPixels(narrowFade, wideFade) > 20,
+              "扫光渐变宽度实时改变逐字过渡");
+    }
+
+    {
+        AmllLyricsView view;
+        view.resize(500, 360);
+        view.setTextStyle(Qt::white, QColor(255, 255, 255, 80), Qt::white, 38);
+        LyricLine earlier;
+        earlier.time = 0;
+        earlier.endTime = 2000;
+        earlier.text = QStringLiteral("Earlier line");
+        earlier.words = {{0, 2000, earlier.text}};
+        LyricLine current;
+        current.time = 2000;
+        current.endTime = 4000;
+        current.text = QStringLiteral("Current line");
+        current.words = {{2000, 4000, current.text}};
+        view.setLyrics({earlier, current});
+        view.setPlaying(true);
+        view.setPosition(2500, true);
+        view.show();
+        QTest::qWait(650);
+        const QImage showPassed = renderView(view);
+        view.setHidePassedLines(true);
+        const QImage hidePassed = renderView(view);
+        check(differingPixels(showPassed, hidePassed) > 100,
+              "隐藏已唱歌词可立即生效");
     }
 
     return failures ? 1 : 0;

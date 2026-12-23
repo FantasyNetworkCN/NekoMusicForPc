@@ -3551,7 +3551,9 @@ void PlayerPage::updateLyricHighlight(qint64 positionMs)
 
     int line = -1;
     for (int i = m_lyrics.size() - 1; i >= 0; --i) {
-        if (positionMs >= m_lyrics.at(i).time) {
+        // 背景合声跟随主歌词组展示，播放栏与当前行索引始终以主歌词为准。
+        if (!m_lyrics.at(i).background
+            && positionMs >= m_lyrics.at(i).time) {
             line = i;
             break;
         }

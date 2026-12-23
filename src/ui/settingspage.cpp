@@ -938,6 +938,25 @@ void SettingsPage::setupLyricEffectSection(QVBoxLayout *cardLay, QWidget *cardBo
         &m_lyricEmphasisGlowToggle, fx.emphasisGlow(),
         [](bool on) { LyricEffectSettings::instance().setEmphasisGlow(on); });
 
+    addSliderRow(QStringLiteral("lyricWordFadeWidth"),
+                 &m_lyricWordFadeWidthLabel, &m_lyricWordFadeWidthSlider,
+                 &m_lyricWordFadeWidthValue, 10, 100,
+                 qRound(fx.wordFadeWidth() * 100.0));
+    connect(m_lyricWordFadeWidthSlider, &QSlider::valueChanged, this, [](int value) {
+        LyricEffectSettings::instance().setWordFadeWidth(value / 100.0);
+    });
+
+    addToggleRow(
+        QStringLiteral("lyricHidePassedLines"), &m_lyricHidePassedLinesLabel,
+        &m_lyricHidePassedLinesToggle, fx.hidePassedLines(),
+        [](bool on) { LyricEffectSettings::instance().setHidePassedLines(on); });
+    addToggleRow(
+        QStringLiteral("lyricBgPostfix"), &m_lyricBgPostfixLabel,
+        &m_lyricBgPostfixToggle, fx.alwaysPostpositionBackground(),
+        [](bool on) {
+            LyricEffectSettings::instance().setAlwaysPostpositionBackground(on);
+        });
+
     addSliderRow(QStringLiteral("lyricSpringStrength"),
                  &m_lyricSpringStrengthLabel, &m_lyricSpringStrengthSlider,
                  &m_lyricSpringStrengthValue, 30, 250,
@@ -1018,6 +1037,7 @@ void SettingsPage::setupLyricEffectSection(QVBoxLayout *cardLay, QWidget *cardBo
     bindPercentLabel(m_lyricAlignSlider, m_lyricAlignValue);
     bindPercentLabel(m_lyricInactiveScaleSlider, m_lyricInactiveScaleValue);
     bindPercentLabel(m_lyricBlurStrengthSlider, m_lyricBlurStrengthValue);
+    bindPercentLabel(m_lyricWordFadeWidthSlider, m_lyricWordFadeWidthValue);
     bindScaleLabel(m_lyricSpringStrengthSlider, m_lyricSpringStrengthValue);
     bindScaleLabel(m_lyricSpringDampingSlider, m_lyricSpringDampingValue);
     bindPercentLabel(m_amllFlowSpeedSlider, m_amllFlowSpeedValue);
@@ -1054,8 +1074,8 @@ void SettingsPage::refreshLyricEffectControls()
     const QList<QSlider *> sliders = {
         m_lyricFontScaleSlider, m_lyricLineSpacingSlider,
         m_lyricAlignSlider, m_lyricInactiveScaleSlider,
-        m_lyricBlurStrengthSlider, m_lyricSpringStrengthSlider,
-        m_lyricSpringDampingSlider, m_amllFlowSpeedSlider,
+        m_lyricBlurStrengthSlider, m_lyricWordFadeWidthSlider,
+        m_lyricSpringStrengthSlider, m_lyricSpringDampingSlider, m_amllFlowSpeedSlider,
         m_amllBassReactivitySlider, m_amllScrimStrengthSlider,
     };
     for (QSlider *slider : sliders) {
@@ -1065,7 +1085,8 @@ void SettingsPage::refreshLyricEffectControls()
     const QList<ToggleSwitch *> toggles = {
         m_lyricDistanceBlurToggle,
         m_lyricWordSweepToggle, m_lyricWordFloatToggle,
-        m_lyricEmphasisGlowToggle, m_amllBackgroundToggle,
+        m_lyricEmphasisGlowToggle, m_lyricHidePassedLinesToggle,
+        m_lyricBgPostfixToggle, m_amllBackgroundToggle,
     };
     for (ToggleSwitch *toggle : toggles) {
         if (toggle)
@@ -1090,6 +1111,12 @@ void SettingsPage::refreshLyricEffectControls()
         m_lyricWordFloatToggle->setChecked(fx.wordFloat());
     if (m_lyricEmphasisGlowToggle)
         m_lyricEmphasisGlowToggle->setChecked(fx.emphasisGlow());
+    if (m_lyricWordFadeWidthSlider)
+        m_lyricWordFadeWidthSlider->setValue(qRound(fx.wordFadeWidth() * 100.0));
+    if (m_lyricHidePassedLinesToggle)
+        m_lyricHidePassedLinesToggle->setChecked(fx.hidePassedLines());
+    if (m_lyricBgPostfixToggle)
+        m_lyricBgPostfixToggle->setChecked(fx.alwaysPostpositionBackground());
     if (m_lyricSpringStrengthSlider)
         m_lyricSpringStrengthSlider->setValue(qRound(fx.springStrength() * 100.0));
     if (m_lyricSpringDampingSlider)
@@ -1119,6 +1146,7 @@ void SettingsPage::refreshLyricEffectControls()
     setPercent(m_lyricAlignValue, m_lyricAlignSlider->value());
     setPercent(m_lyricInactiveScaleValue, m_lyricInactiveScaleSlider->value());
     setPercent(m_lyricBlurStrengthValue, m_lyricBlurStrengthSlider->value());
+    setPercent(m_lyricWordFadeWidthValue, m_lyricWordFadeWidthSlider->value());
     setScale(m_lyricSpringStrengthValue, m_lyricSpringStrengthSlider->value());
     setScale(m_lyricSpringDampingValue, m_lyricSpringDampingSlider->value());
     setPercent(m_amllFlowSpeedValue, m_amllFlowSpeedSlider->value());

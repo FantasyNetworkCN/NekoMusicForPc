@@ -54,13 +54,15 @@ protected:
 private:
     struct Layer {
         std::unique_ptr<QOpenGLTexture> texture;
+        std::unique_ptr<QOpenGLBuffer> vertexBuffer;
+        std::unique_ptr<QOpenGLBuffer> indexBuffer;
+        int indexCount = 0;
         qreal weight = 1;
         qreal fadeStartWeight = 1;
     };
 
     static QImage prepareTextureImage(const QPixmap &album, const QColor &fallback);
-    static void buildMesh(std::vector<float> &vertices,
-                          std::vector<quint16> &indices);
+    static void buildMeshForLayer(Layer &layer);
     bool buildPrograms();
     void uploadPendingTexture();
     void releaseGlResources();
@@ -71,8 +73,6 @@ private:
 
     std::unique_ptr<QOpenGLShaderProgram> m_meshProgram;
     std::unique_ptr<QOpenGLShaderProgram> m_quadProgram;
-    std::unique_ptr<QOpenGLBuffer> m_vertexBuffer;
-    std::unique_ptr<QOpenGLBuffer> m_indexBuffer;
     std::unique_ptr<QOpenGLBuffer> m_quadBuffer;
     std::unique_ptr<QOpenGLFramebufferObject> m_fbo;
     QTimer *m_frameTimer = nullptr;
@@ -93,7 +93,6 @@ private:
     qreal m_flowTimeMs = 0;
     qreal m_fadeProgress = 1.0;
     QElapsedTimer m_frameClock;
-    int m_indexCount = 0;
     int m_pixelWidth = 0;
     int m_pixelHeight = 0;
 };

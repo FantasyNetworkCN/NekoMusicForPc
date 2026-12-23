@@ -16,6 +16,10 @@ constexpr auto kBlurStrength = "lyricEffects/blurStrength";
 constexpr auto kWordSweep = "lyricEffects/wordSweep";
 constexpr auto kWordFloat = "lyricEffects/wordFloat";
 constexpr auto kEmphasisGlow = "lyricEffects/emphasisGlow";
+constexpr auto kWordFadeWidth = "lyricEffects/wordFadeWidth";
+constexpr auto kHidePassedLines = "lyricEffects/hidePassedLines";
+constexpr auto kAlwaysPostpositionBackground =
+    "lyricEffects/alwaysPostpositionBackground";
 constexpr auto kSpringStrength = "lyricEffects/springStrength";
 constexpr auto kSpringDamping = "lyricEffects/springDamping";
 
@@ -54,6 +58,13 @@ void LyricEffectSettings::load()
     m_wordSweep = settings.value(QString::fromLatin1(kWordSweep), true).toBool();
     m_wordFloat = settings.value(QString::fromLatin1(kWordFloat), true).toBool();
     m_emphasisGlow = settings.value(QString::fromLatin1(kEmphasisGlow), true).toBool();
+    m_wordFadeWidth = std::clamp(
+        settings.value(QString::fromLatin1(kWordFadeWidth), 0.5).toReal(),
+        0.01, 1.0);
+    m_hidePassedLines =
+        settings.value(QString::fromLatin1(kHidePassedLines), false).toBool();
+    m_alwaysPostpositionBackground = settings.value(
+        QString::fromLatin1(kAlwaysPostpositionBackground), false).toBool();
     m_springStrength = std::clamp(
         settings.value(QString::fromLatin1(kSpringStrength), 1.0).toReal(), 0.3, 2.5);
     m_springDamping = std::clamp(
@@ -97,6 +108,10 @@ void LyricEffectSettings::save() const
     settings.setValue(QString::fromLatin1(kWordSweep), m_wordSweep);
     settings.setValue(QString::fromLatin1(kWordFloat), m_wordFloat);
     settings.setValue(QString::fromLatin1(kEmphasisGlow), m_emphasisGlow);
+    settings.setValue(QString::fromLatin1(kWordFadeWidth), m_wordFadeWidth);
+    settings.setValue(QString::fromLatin1(kHidePassedLines), m_hidePassedLines);
+    settings.setValue(QString::fromLatin1(kAlwaysPostpositionBackground),
+                      m_alwaysPostpositionBackground);
     settings.setValue(QString::fromLatin1(kSpringStrength), m_springStrength);
     settings.setValue(QString::fromLatin1(kSpringDamping), m_springDamping);
 
@@ -194,6 +209,34 @@ void LyricEffectSettings::setEmphasisGlow(bool enabled)
     emit effectsChanged();
 }
 
+void LyricEffectSettings::setWordFadeWidth(qreal width)
+{
+    width = std::clamp(width, 0.01, 1.0);
+    if (qFuzzyCompare(m_wordFadeWidth + 1.0, width + 1.0))
+        return;
+    m_wordFadeWidth = width;
+    save();
+    emit effectsChanged();
+}
+
+void LyricEffectSettings::setHidePassedLines(bool enabled)
+{
+    if (m_hidePassedLines == enabled)
+        return;
+    m_hidePassedLines = enabled;
+    save();
+    emit effectsChanged();
+}
+
+void LyricEffectSettings::setAlwaysPostpositionBackground(bool enabled)
+{
+    if (m_alwaysPostpositionBackground == enabled)
+        return;
+    m_alwaysPostpositionBackground = enabled;
+    save();
+    emit layoutChanged();
+}
+
 void LyricEffectSettings::setSpringStrength(qreal scale)
 {
     scale = std::clamp(scale, 0.3, 2.5);
@@ -264,6 +307,9 @@ void LyricEffectSettings::resetToDefaults()
     m_wordSweep = true;
     m_wordFloat = true;
     m_emphasisGlow = true;
+    m_wordFadeWidth = 0.5;
+    m_hidePassedLines = false;
+    m_alwaysPostpositionBackground = false;
     m_springStrength = 1.0;
     m_springDamping = 1.0;
     m_backgroundEnabled = true;

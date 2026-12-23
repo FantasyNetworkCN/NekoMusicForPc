@@ -250,6 +250,7 @@ set(SOURCES
         src/core/audioquality.cpp
         src/core/embeddedlyrics.cpp
         src/core/lyrics.cpp
+        src/core/lyricsprocessor.cpp
         src/core/lyriceffectsettings.cpp
         src/core/playlistmanager.cpp
         src/core/shufflebag.cpp
@@ -350,6 +351,7 @@ set(HEADERS
         src/core/audioquality.h
         src/core/embeddedlyrics.h
         src/core/lyrics.h
+        src/core/lyricsprocessor.h
         src/core/lyriceffectsettings.h
         src/core/playlistdb.h
         src/core/musicdownloadmanager.h

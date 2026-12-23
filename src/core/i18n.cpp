@@ -110,6 +110,9 @@ static QMap<QString, QString> zhCN()
     m["lyricWordSweep"] = QStringLiteral("逐字扫光");
     m["lyricWordFloat"] = QStringLiteral("逐词上浮");
     m["lyricEmphasisGlow"] = QStringLiteral("强调辉光");
+    m["lyricWordFadeWidth"] = QStringLiteral("扫光渐变宽度");
+    m["lyricHidePassedLines"] = QStringLiteral("隐藏已经唱过的歌词");
+    m["lyricBgPostfix"] = QStringLiteral("合声始终显示在主歌词下方");
     m["lyricSpringStrength"] = QStringLiteral("滚动弹簧强度");
     m["lyricSpringDamping"] = QStringLiteral("滚动阻尼");
     m["amllBackgroundSection"] = QStringLiteral("AMLL 流动背景");
@@ -1447,6 +1450,9 @@ static QMap<QString, QString> enUS()
     m["lyricWordSweep"] = "Word-by-word sweep";
     m["lyricWordFloat"] = "Word float";
     m["lyricEmphasisGlow"] = "Emphasis glow";
+    m["lyricWordFadeWidth"] = "Sweep fade width";
+    m["lyricHidePassedLines"] = "Hide passed lines";
+    m["lyricBgPostfix"] = "Always place background vocals below main lyrics";
     m["lyricSpringStrength"] = "Scroll spring strength";
     m["lyricSpringDamping"] = "Scroll damping";
     m["amllBackgroundSection"] = "AMLL Flow Background";

@@ -22,6 +22,64 @@ int subsecondToMs(const QString &frac)
     return static_cast<int>((qint64{value} * 1000 + denominator / 2) / denominator);
 }
 
+qint64 readTime(const QVariantMap &map, const QString &primary,
+                const QString &fallback)
+{
+    if (map.contains(primary))
+        return map.value(primary).toLongLong();
+    return map.value(fallback).toLongLong();
+}
+
+QString readString(const QVariantMap &map, const QString &primary,
+                   const QString &fallback)
+{
+    if (map.contains(primary))
+        return map.value(primary).toString();
+    return map.value(fallback).toString();
+}
+
+QVector<LyricRuby> parseRubies(const QVariant &value)
+{
+    QVector<LyricRuby> out;
+    for (const QVariant &rowValue : value.toList()) {
+        const QVariantMap row = rowValue.toMap();
+        LyricRuby ruby;
+        ruby.startMs = readTime(row, QStringLiteral("startMs"),
+                                QStringLiteral("startTime"));
+        ruby.endMs = readTime(row, QStringLiteral("endMs"),
+                              QStringLiteral("endTime"));
+        ruby.text = readString(row, QStringLiteral("text"), QStringLiteral("word"));
+        ruby.endMs = qMax(ruby.startMs, ruby.endMs);
+        if (!ruby.text.isEmpty())
+            out.append(std::move(ruby));
+    }
+    return out;
+}
+
+QVector<LyricWord> parseWords(const QVariantList &wordRows)
+{
+    QVector<LyricWord> out;
+    out.reserve(wordRows.size());
+    for (const QVariant &wordValue : wordRows) {
+        const QVariantMap wordMap = wordValue.toMap();
+        LyricWord word;
+        word.startMs = readTime(wordMap, QStringLiteral("startMs"),
+                                QStringLiteral("startTime"));
+        word.endMs = readTime(wordMap, QStringLiteral("endMs"),
+                              QStringLiteral("endTime"));
+        word.endMs = qMax(word.startMs, word.endMs);
+        word.text = readString(wordMap, QStringLiteral("text"),
+                               QStringLiteral("word"));
+        word.romanization = readString(
+            wordMap, QStringLiteral("romanWord"), QStringLiteral("romanization"));
+        word.obscene = wordMap.value(QStringLiteral("obscene")).toBool();
+        word.ruby = parseRubies(wordMap.value(QStringLiteral("ruby")));
+        if (!word.text.isEmpty())
+            out.append(std::move(word));
+    }
+    return out;
+}
+
 QVector<LyricLine> parseRich(const QVariantMap &rich)
 {
     QVector<LyricLine> out;
@@ -33,29 +91,36 @@ QVector<LyricLine> parseRich(const QVariantMap &rich)
             continue;
 
         LyricLine line;
-        line.time = row.value(QStringLiteral("startMs")).toLongLong();
-        line.endTime = row.value(QStringLiteral("endMs")).toLongLong();
-        line.text = row.value(QStringLiteral("text")).toString();
-        line.translation = row.value(QStringLiteral("translation")).toString();
-        line.romanization = row.value(QStringLiteral("romanization")).toString();
-        line.background = row.value(QStringLiteral("background")).toBool();
+        line.time = readTime(row, QStringLiteral("startMs"),
+                             QStringLiteral("startTime"));
+        line.endTime = readTime(row, QStringLiteral("endMs"),
+                                QStringLiteral("endTime"));
+        line.text = readString(row, QStringLiteral("text"),
+                               QStringLiteral("word"));
+        line.translation = readString(row, QStringLiteral("translation"),
+                                      QStringLiteral("translatedLyric"));
+        line.romanization = readString(row, QStringLiteral("romanization"),
+                                       QStringLiteral("romanLyric"));
+        line.background = row.contains(QStringLiteral("background"))
+            ? row.value(QStringLiteral("background")).toBool()
+            : row.value(QStringLiteral("isBG")).toBool();
+        line.duet = row.contains(QStringLiteral("duet"))
+            ? row.value(QStringLiteral("duet")).toBool()
+            : row.value(QStringLiteral("isDuet")).toBool();
+        line.words = parseWords(row.value(QStringLiteral("words")).toList());
 
-        const QVariantList wordRows = row.value(QStringLiteral("words")).toList();
-        line.words.reserve(wordRows.size());
-        for (const QVariant &wordValue : wordRows) {
-            const QVariantMap wordMap = wordValue.toMap();
-            LyricWord word;
-            word.startMs = wordMap.value(QStringLiteral("startMs")).toLongLong();
-            word.endMs = wordMap.value(QStringLiteral("endMs")).toLongLong();
-            word.text = wordMap.value(QStringLiteral("text")).toString();
-            if (!word.text.isEmpty())
-                line.words.append(word);
+        if (line.text.isEmpty()) {
+            for (const LyricWord &word : line.words)
+                line.text += word.text;
         }
+        line.endTime = qMax(line.time, line.endTime);
         if (!line.text.isEmpty() || !line.words.isEmpty())
             out.append(line);
     }
-    std::sort(out.begin(), out.end(),
-              [](const LyricLine &a, const LyricLine &b) { return a.time < b.time; });
+    std::stable_sort(out.begin(), out.end(),
+                     [](const LyricLine &a, const LyricLine &b) {
+                         return a.time < b.time;
+                     });
     return out;
 }
 
@@ -80,12 +145,21 @@ QVector<LyricLine> parseLrc(const QString &lrc)
     // 支持 [m:s]、小数 1～5 位（与后端一致）、一行多时间轴；小数按 F/10^L 秒四舍五入为毫秒
     static const QRegularExpression timeRe(R"(\[(\d+):(\d{1,2})(?:\.(\d{1,5}))?\])");
     static const QRegularExpression transRe(R"(^\{["'](.+)["']\}$)");
+    static const QRegularExpression offsetRe(
+        R"(^\[offset:\s*([+-]?\d+)\]$)", QRegularExpression::CaseInsensitiveOption);
 
     const QStringList lines = lrc.split(QLatin1Char('\n'));
+    qint64 offsetMs = 0;
     for (int i = 0; i < lines.size(); ++i) {
         const QString line = lines[i].trimmed();
         if (line.isEmpty())
             continue;
+
+        const QRegularExpressionMatch offsetMatch = offsetRe.match(line);
+        if (offsetMatch.hasMatch()) {
+            offsetMs = offsetMatch.captured(1).toLongLong();
+            continue;
+        }
 
         QRegularExpressionMatchIterator tagIt = timeRe.globalMatch(line);
         if (!tagIt.hasNext())
@@ -109,7 +183,8 @@ QVector<LyricLine> parseLrc(const QString &lrc)
             const qint64 seconds = match.captured(2).toLongLong();
             const int milliseconds = subsecondToMs(match.captured(3));
             LyricLine parsed;
-            parsed.time = (minutes * 60 + seconds) * 1000 + milliseconds;
+            parsed.time = qMax<qint64>(0,
+                (minutes * 60 + seconds) * 1000 + milliseconds + offsetMs);
             parsed.text = plain;
             parsed.translation = translation;
             out.append(parsed);

@@ -133,6 +133,9 @@ private:
     QLabel *m_lyricWordSweepLabel = nullptr;
     QLabel *m_lyricWordFloatLabel = nullptr;
     QLabel *m_lyricEmphasisGlowLabel = nullptr;
+    QLabel *m_lyricWordFadeWidthLabel = nullptr;
+    QLabel *m_lyricHidePassedLinesLabel = nullptr;
+    QLabel *m_lyricBgPostfixLabel = nullptr;
     QLabel *m_lyricSpringStrengthLabel = nullptr;
     QLabel *m_lyricSpringDampingLabel = nullptr;
     QLabel *m_amllBackgroundSectionLabel = nullptr;
@@ -146,6 +149,7 @@ private:
     QLabel *m_lyricAlignValue = nullptr;
     QLabel *m_lyricInactiveScaleValue = nullptr;
     QLabel *m_lyricBlurStrengthValue = nullptr;
+    QLabel *m_lyricWordFadeWidthValue = nullptr;
     QLabel *m_lyricSpringStrengthValue = nullptr;
     QLabel *m_lyricSpringDampingValue = nullptr;
     QLabel *m_amllFlowSpeedValue = nullptr;
@@ -155,12 +159,15 @@ private:
     ToggleSwitch *m_lyricWordSweepToggle = nullptr;
     ToggleSwitch *m_lyricWordFloatToggle = nullptr;
     ToggleSwitch *m_lyricEmphasisGlowToggle = nullptr;
+    ToggleSwitch *m_lyricHidePassedLinesToggle = nullptr;
+    ToggleSwitch *m_lyricBgPostfixToggle = nullptr;
     ToggleSwitch *m_amllBackgroundToggle = nullptr;
     QSlider *m_lyricFontScaleSlider = nullptr;
     QSlider *m_lyricLineSpacingSlider = nullptr;
     QSlider *m_lyricAlignSlider = nullptr;
     QSlider *m_lyricInactiveScaleSlider = nullptr;
     QSlider *m_lyricBlurStrengthSlider = nullptr;
+    QSlider *m_lyricWordFadeWidthSlider = nullptr;
     QSlider *m_lyricSpringStrengthSlider = nullptr;
     QSlider *m_lyricSpringDampingSlider = nullptr;
     QSlider *m_amllFlowSpeedSlider = nullptr;

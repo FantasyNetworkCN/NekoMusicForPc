@@ -4,10 +4,19 @@
 #include <QVariantMap>
 #include <QVector>
 
+struct LyricRuby {
+    qint64 startMs = 0;
+    qint64 endMs = 0;
+    QString text;
+};
+
 struct LyricWord {
     qint64 startMs = 0;
     qint64 endMs = 0;
     QString text;
+    QString romanization;
+    bool obscene = false;
+    QVector<LyricRuby> ruby;
 };
 
 struct LyricLine {
@@ -18,6 +27,7 @@ struct LyricLine {
     QString romanization;
     QVector<LyricWord> words;
     bool background = false;
+    bool duet = false;
 };
 
 namespace LyricsParser {
