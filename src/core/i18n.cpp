@@ -826,7 +826,6 @@ static QMap<QString, QString> zhCN()
     m["systemNotifyHint"] = QStringLiteral("有人回复你的评论时，除应用内提醒外也弹出桌面通知");
     m["systemNotifyMissedFmt"] = QStringLiteral("断线期间收到 %1 条新消息");
     m["discordPresenceOpenSong"] = QStringLiteral("查看歌曲页面");
-    m["discordPresenceOpenWebsite"] = QStringLiteral("打开官网");
     m["discordPresencePaused"] = QStringLiteral("已暂停");
 
     // --- 扫码登录补漏（此前只有英表有，简中/猫娘会显示键名）---
@@ -1331,7 +1330,6 @@ static QMap<QString, QString> nyaCN()
     m["systemNotifyHint"] = QStringLiteral("有人回你评论的时候，桌面上也会弹出来喵~");
     m["systemNotifyMissedFmt"] = QStringLiteral("刚才没连上，攒了 %1 条新消息喵~");
     m["discordPresenceOpenSong"] = QStringLiteral("查看歌曲页面喵~");
-    m["discordPresenceOpenWebsite"] = QStringLiteral("打开官网喵~");
     m["discordPresencePaused"] = QStringLiteral("暂停了喵~");
 
     // --- QQ 音乐歌单导入喵~ ---
@@ -2187,7 +2185,6 @@ static QMap<QString, QString> enUS()
     m["systemNotifyHint"] = "Also pop a desktop notification when someone replies to your comment";
     m["systemNotifyMissedFmt"] = "%1 new messages arrived while reconnecting";
     m["discordPresenceOpenSong"] = "View song page";
-    m["discordPresenceOpenWebsite"] = "Open website";
     m["discordPresencePaused"] = "Paused";
 
     // --- Sign-in prompt (was missing from every table) ---

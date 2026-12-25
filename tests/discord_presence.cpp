@@ -220,16 +220,13 @@ static void testPayloadBuilding()
           "专辑写入 large_text");
 
     const QJsonArray buttons = activity.value(QStringLiteral("buttons")).toArray();
-    check(buttons.size() == 2, "在线歌曲提供歌曲页面与官网按钮");
+    check(buttons.size() == 1, "在线歌曲只提供歌曲页面按钮");
     check(buttons.at(0).toObject().value(QStringLiteral("label")).toString()
               == I18n::instance().tr(QStringLiteral("discordPresenceOpenSong")),
           "歌曲页面按钮使用本地化文案");
     check(buttons.at(0).toObject().value(QStringLiteral("url")).toString()
               == QStringLiteral("https://music.nekocore.cn/detail/42"),
           "歌曲页面按钮指向对应音乐详情页");
-    check(buttons.at(1).toObject().value(QStringLiteral("url")).toString()
-              == QStringLiteral("https://music.nekocore.cn"),
-          "官网按钮指向 NekoMusic 官网");
     check(activity.value(QStringLiteral("details_url")).toString()
               == QStringLiteral("https://music.nekocore.cn/detail/42"),
           "歌曲标题可点击跳到歌曲页面");
@@ -257,8 +254,8 @@ static void testPayloadBuilding()
     check(paused.value(QStringLiteral("timestamps")).isObject()
               && paused.value(QStringLiteral("timestamps")).toObject().isEmpty(),
           "暂停时用空 timestamps 清除计时");
-    check(paused.value(QStringLiteral("buttons")).toArray().size() == 2,
-          "暂停时保留跳转按钮");
+    check(paused.value(QStringLiteral("buttons")).toArray().size() == 1,
+          "暂停时保留歌曲页面按钮");
     check(paused.value(QStringLiteral("details_url")).toString()
               == QStringLiteral("https://music.nekocore.cn/detail/42"),
           "暂停时保留页面链接");
@@ -330,17 +327,11 @@ static void testPayloadBuilding()
           "本地文件无标题时使用文件名");
     check(!localActivity.value(QStringLiteral("state")).toString().isEmpty(),
           "本地文件无歌手时显示本地标识");
-    const QJsonArray localButtons =
-        localActivity.value(QStringLiteral("buttons")).toArray();
-    check(localButtons.size() == 1
-              && localButtons.at(0).toObject().value(QStringLiteral("url")).toString()
-                     == QStringLiteral("https://music.nekocore.cn"),
-          "本地文件只提供官网按钮");
-    check(localActivity.value(QStringLiteral("details_url")).toString()
-                  == QStringLiteral("https://music.nekocore.cn")
-              && localActivity.value(QStringLiteral("state_url")).toString()
-                     == QStringLiteral("https://music.nekocore.cn"),
-          "本地文件标题与歌手跳转官网");
+    check(!localActivity.contains(QStringLiteral("buttons")),
+          "本地文件不生成跳转按钮");
+    check(!localActivity.contains(QStringLiteral("details_url"))
+              && !localActivity.contains(QStringLiteral("state_url")),
+          "本地文件不生成对外歌曲链接");
 
     Theme::setApiBase(QStringLiteral("https://custom.example.com/"));
     {
@@ -348,13 +339,10 @@ static void testPayloadBuilding()
             music, PlayerEngine::Playing, 0, 0, nowMs);
         const QJsonArray customButtons =
             custom.value(QStringLiteral("buttons")).toArray();
-        check(customButtons.size() == 2
+        check(customButtons.size() == 1
                   && customButtons.at(0).toObject()
                              .value(QStringLiteral("url")).toString()
-                         == QStringLiteral("https://custom.example.com/detail/42")
-                  && customButtons.at(1).toObject()
-                             .value(QStringLiteral("url")).toString()
-                         == QStringLiteral("https://music.nekocore.cn"),
+                         == QStringLiteral("https://custom.example.com/detail/42"),
               "自定义公开音乐源使用对应详情页");
         check(custom.value(QStringLiteral("details_url")).toString()
                       == QStringLiteral("https://custom.example.com/detail/42")
@@ -369,16 +357,11 @@ static void testPayloadBuilding()
     {
         const QJsonObject localSource = DiscordPresence::buildActivity(
             music, PlayerEngine::Playing, 0, 0, nowMs);
-        const QJsonArray sourceButtons =
-            localSource.value(QStringLiteral("buttons")).toArray();
-        check(sourceButtons.size() == 1
-                  && sourceButtons.at(0).toObject()
-                             .value(QStringLiteral("url")).toString()
-                         == QStringLiteral("https://music.nekocore.cn"),
+        check(!localSource.contains(QStringLiteral("buttons")),
+              "非公开音乐源不生成跳转按钮");
+        check(!localSource.contains(QStringLiteral("details_url"))
+                  && !localSource.contains(QStringLiteral("state_url")),
               "非公开音乐源不生成对外歌曲链接");
-        check(localSource.value(QStringLiteral("details_url")).toString()
-                  == QStringLiteral("https://music.nekocore.cn"),
-              "非公开音乐源标题回退到官网");
     }
     Theme::setApiBase(QString::fromLatin1(Theme::kDefaultApiBase));
 
@@ -444,8 +427,8 @@ static void testIpcExchange()
         check(activity.value(QStringLiteral("details")).toString()
                   == music.title,
               "IPC 活动包含歌曲名");
-        check(activity.value(QStringLiteral("buttons")).toArray().size() == 2,
-              "IPC 活动包含歌曲页面与官网按钮");
+        check(activity.value(QStringLiteral("buttons")).toArray().size() == 1,
+              "IPC 活动仅包含歌曲页面按钮");
         check(activity.value(QStringLiteral("details_url")).toString()
                   == QStringLiteral("https://music.nekocore.cn/detail/101"),
               "IPC 活动标题链接指向对应歌曲页面");

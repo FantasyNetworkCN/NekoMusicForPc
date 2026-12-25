@@ -499,17 +499,14 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
     const QString songUrl = (!music.isLocalFile() && music.id > 0 && !sourceBase.isEmpty())
         ? sourceBase + QStringLiteral("/detail/") + QString::number(music.id)
         : QString();
-    const QString officialBase =
-        publicSiteBase(QString::fromLatin1(Theme::kDefaultApiBase));
-    const QString primaryUrl = !songUrl.isEmpty() ? songUrl : officialBase;
     const auto isLinkableUrl = [](const QString &url) {
         return !url.isEmpty() && url.toUtf8().size() <= 512;
     };
 
-    if (isLinkableUrl(primaryUrl)) {
-        activity.insert(QStringLiteral("details_url"), primaryUrl);
+    if (isLinkableUrl(songUrl)) {
+        activity.insert(QStringLiteral("details_url"), songUrl);
         if (!stateLine.isEmpty() && stateLine != details)
-            activity.insert(QStringLiteral("state_url"), primaryUrl);
+            activity.insert(QStringLiteral("state_url"), songUrl);
     }
 
     const QString coverUrl = fetchableCoverUrl(music.coverUrl);
@@ -518,8 +515,8 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
         assets.insert(QStringLiteral("large_image"), coverUrl);
         if (!album.isEmpty() && album != details && album != stateLine)
             assets.insert(QStringLiteral("large_text"), album);
-        if (isLinkableUrl(primaryUrl))
-            assets.insert(QStringLiteral("large_url"), primaryUrl);
+        if (isLinkableUrl(songUrl))
+            assets.insert(QStringLiteral("large_url"), songUrl);
         activity.insert(QStringLiteral("assets"), assets);
     }
 
@@ -540,12 +537,6 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
                       I18n::instance().tr(QStringLiteral("discordPresenceOpenSong")),
                       1, 32),
                   songUrl);
-    }
-    if (!officialBase.isEmpty()) {
-        addButton(fitPresenceText(
-                      I18n::instance().tr(QStringLiteral("discordPresenceOpenWebsite")),
-                      1, 32),
-                  officialBase);
     }
     if (!buttons.isEmpty())
         activity.insert(QStringLiteral("buttons"), buttons);
