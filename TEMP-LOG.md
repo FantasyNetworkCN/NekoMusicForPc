@@ -5,4 +5,4 @@
 
 ## 新增
 
-- 新增 Discord Rich Presence 支持：播放歌曲时会在 Discord 个人资料中显示当前歌曲、歌手、专辑、封面与播放进度（需要桌面版 Discord 正在运行）。
+- 新增 Discord Rich Presence 支持：播放歌曲时会在 Discord 个人资料中显示当前歌曲、歌手、专辑、封面与播放进度，暂停时显示暂停状态，并可点击按钮跳转到歌曲页面或官网（需要桌面版 Discord 正在运行）。

@@ -1,9 +1,11 @@
 #include "core/discordpresence.h"
 #include "core/i18n.h"
+#include "theme/theme.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -217,12 +219,49 @@ static void testPayloadBuilding()
     check(assets.value(QStringLiteral("large_text")).toString() == music.album,
           "专辑写入 large_text");
 
-    check(DiscordPresence::buildActivity(music, PlayerEngine::Paused, 65000, 240000, nowMs)
-              .isEmpty(),
-          "暂停时不生成 Discord 活动");
+    const QJsonArray buttons = activity.value(QStringLiteral("buttons")).toArray();
+    check(buttons.size() == 2, "在线歌曲提供歌曲页面与官网按钮");
+    check(buttons.at(0).toObject().value(QStringLiteral("label")).toString()
+              == I18n::instance().tr(QStringLiteral("discordPresenceOpenSong")),
+          "歌曲页面按钮使用本地化文案");
+    check(buttons.at(0).toObject().value(QStringLiteral("url")).toString()
+              == QStringLiteral("https://music.nekocore.cn/detail/42"),
+          "歌曲页面按钮指向对应音乐详情页");
+    check(buttons.at(1).toObject().value(QStringLiteral("url")).toString()
+              == QStringLiteral("https://music.nekocore.cn"),
+          "官网按钮指向 NekoMusic 官网");
+    check(activity.value(QStringLiteral("details_url")).toString()
+              == QStringLiteral("https://music.nekocore.cn/detail/42"),
+          "歌曲标题可点击跳到歌曲页面");
+    check(activity.value(QStringLiteral("state_url")).toString()
+              == QStringLiteral("https://music.nekocore.cn/detail/42"),
+          "歌手可点击跳到歌曲页面");
+    check(activity.value(QStringLiteral("assets")).toObject()
+                  .value(QStringLiteral("large_url")).toString()
+              == QStringLiteral("https://music.nekocore.cn/detail/42"),
+          "封面可点击跳到歌曲页面");
+
     check(DiscordPresence::buildActivity(music, PlayerEngine::Stopped, 0, 0, nowMs)
               .isEmpty(),
           "停止时不生成 Discord 活动");
+
+    const QJsonObject paused = DiscordPresence::buildActivity(
+        music, PlayerEngine::Paused, 65000, 240000, nowMs);
+    check(!paused.isEmpty(), "暂停时保留 Discord 活动");
+    check(paused.value(QStringLiteral("details")).toString() == music.title,
+          "暂停时保留歌曲名");
+    check(paused.value(QStringLiteral("state")).toString()
+              == music.artist + QStringLiteral(" · ")
+                     + I18n::instance().tr(QStringLiteral("discordPresencePaused")),
+          "暂停时在歌手后显示暂停状态");
+    check(paused.value(QStringLiteral("timestamps")).isObject()
+              && paused.value(QStringLiteral("timestamps")).toObject().isEmpty(),
+          "暂停时用空 timestamps 清除计时");
+    check(paused.value(QStringLiteral("buttons")).toArray().size() == 2,
+          "暂停时保留跳转按钮");
+    check(paused.value(QStringLiteral("details_url")).toString()
+              == QStringLiteral("https://music.nekocore.cn/detail/42"),
+          "暂停时保留页面链接");
 
     const QStringList unsafeCovers = {
         QStringLiteral("http://cdn.example.com/cover.jpg"),
@@ -291,6 +330,57 @@ static void testPayloadBuilding()
           "本地文件无标题时使用文件名");
     check(!localActivity.value(QStringLiteral("state")).toString().isEmpty(),
           "本地文件无歌手时显示本地标识");
+    const QJsonArray localButtons =
+        localActivity.value(QStringLiteral("buttons")).toArray();
+    check(localButtons.size() == 1
+              && localButtons.at(0).toObject().value(QStringLiteral("url")).toString()
+                     == QStringLiteral("https://music.nekocore.cn"),
+          "本地文件只提供官网按钮");
+    check(localActivity.value(QStringLiteral("details_url")).toString()
+                  == QStringLiteral("https://music.nekocore.cn")
+              && localActivity.value(QStringLiteral("state_url")).toString()
+                     == QStringLiteral("https://music.nekocore.cn"),
+          "本地文件标题与歌手跳转官网");
+
+    Theme::setApiBase(QStringLiteral("https://custom.example.com/"));
+    {
+        const QJsonObject custom = DiscordPresence::buildActivity(
+            music, PlayerEngine::Playing, 0, 0, nowMs);
+        const QJsonArray customButtons =
+            custom.value(QStringLiteral("buttons")).toArray();
+        check(customButtons.size() == 2
+                  && customButtons.at(0).toObject()
+                             .value(QStringLiteral("url")).toString()
+                         == QStringLiteral("https://custom.example.com/detail/42")
+                  && customButtons.at(1).toObject()
+                             .value(QStringLiteral("url")).toString()
+                         == QStringLiteral("https://music.nekocore.cn"),
+              "自定义公开音乐源使用对应详情页");
+        check(custom.value(QStringLiteral("details_url")).toString()
+                      == QStringLiteral("https://custom.example.com/detail/42")
+                  && custom.value(QStringLiteral("state_url")).toString()
+                      == QStringLiteral("https://custom.example.com/detail/42")
+                  && custom.value(QStringLiteral("assets")).toObject()
+                             .value(QStringLiteral("large_url")).toString()
+                      == QStringLiteral("https://custom.example.com/detail/42"),
+              "自定义源链接应用到标题、歌手与封面");
+    }
+    Theme::setApiBase(QStringLiteral("http://127.0.0.1:8080"));
+    {
+        const QJsonObject localSource = DiscordPresence::buildActivity(
+            music, PlayerEngine::Playing, 0, 0, nowMs);
+        const QJsonArray sourceButtons =
+            localSource.value(QStringLiteral("buttons")).toArray();
+        check(sourceButtons.size() == 1
+                  && sourceButtons.at(0).toObject()
+                             .value(QStringLiteral("url")).toString()
+                         == QStringLiteral("https://music.nekocore.cn"),
+              "非公开音乐源不生成对外歌曲链接");
+        check(localSource.value(QStringLiteral("details_url")).toString()
+                  == QStringLiteral("https://music.nekocore.cn"),
+              "非公开音乐源标题回退到官网");
+    }
+    Theme::setApiBase(QString::fromLatin1(Theme::kDefaultApiBase));
 
     const QByteArray payload = QByteArrayLiteral("{\"v\":1}");
     const QByteArray frame = DiscordPresence::encodeFrame(0, payload);
@@ -354,15 +444,31 @@ static void testIpcExchange()
         check(activity.value(QStringLiteral("details")).toString()
                   == music.title,
               "IPC 活动包含歌曲名");
+        check(activity.value(QStringLiteral("buttons")).toArray().size() == 2,
+              "IPC 活动包含歌曲页面与官网按钮");
+        check(activity.value(QStringLiteral("details_url")).toString()
+                  == QStringLiteral("https://music.nekocore.cn/detail/101"),
+              "IPC 活动标题链接指向对应歌曲页面");
     }
 
     presence.updatePlayback(music, PlayerEngine::Paused, 30000, 180000);
     check(waitFor([&]() { return server.setActivities().size() == 2; }, 2000),
-          "暂停时清空 Discord 活动");
-    check(server.setActivities().last()
-              .value(QStringLiteral("args")).toObject()
-              .value(QStringLiteral("activity")).isNull(),
-          "清空活动使用 activity=null");
+          "暂停时更新 Discord 暂停状态");
+    {
+        const QJsonObject activity = server.setActivities().last()
+                                         .value(QStringLiteral("args")).toObject()
+                                         .value(QStringLiteral("activity")).toObject();
+        const QString pausedSuffix = QStringLiteral(" · ")
+            + I18n::instance().tr(QStringLiteral("discordPresencePaused"));
+        check(!activity.isEmpty()
+                  && activity.value(QStringLiteral("details")).toString()
+                         == music.title
+                  && activity.value(QStringLiteral("state")).toString()
+                         .endsWith(pausedSuffix)
+                  && activity.value(QStringLiteral("timestamps")).isObject()
+                  && activity.value(QStringLiteral("timestamps")).toObject().isEmpty(),
+              "暂停状态发送空 timestamps 清除计时");
+    }
 
     presence.updatePlayback(music, PlayerEngine::Playing, 10000, 180000);
     check(waitFor([&]() { return server.setActivities().size() == 3; }, 2000),

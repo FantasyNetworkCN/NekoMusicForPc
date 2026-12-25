@@ -7,6 +7,7 @@
 
 #include "core/covercache.h"
 #include "core/i18n.h"
+#include "theme/theme.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -15,6 +16,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QRegularExpression>
@@ -69,20 +71,21 @@ QString sanitizePresenceText(const QString &raw)
     return result;
 }
 
-QString fitPresenceText(const QString &raw)
+QString fitPresenceText(const QString &raw, int minUnits = kMinPresenceTextUnits,
+                        int maxUnits = kMaxPresenceTextUnits)
 {
     QString text = sanitizePresenceText(raw);
     if (text.isEmpty())
         return {};
 
     // Discord 按 UTF-16 码元计数校验 2~128 的长度上限。
-    if (text.size() > kMaxPresenceTextUnits) {
-        int cut = kMaxPresenceTextUnits - 1;
+    if (text.size() > maxUnits) {
+        int cut = maxUnits - 1;
         if (cut > 0 && text.at(cut - 1).isHighSurrogate())
             --cut;
         text = text.left(cut) + QChar(0x2026);
     }
-    while (text.size() < kMinPresenceTextUnits)
+    while (text.size() < minUnits)
         text.append(QLatin1Char(' '));
     return text;
 }
@@ -119,6 +122,52 @@ bool looksLikeCredentialBearingQuery(const QUrl &url)
     return false;
 }
 
+bool isPublicHttpsUrl(const QUrl &url)
+{
+    if (!url.isValid()
+        || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0
+        || url.host().isEmpty() || !url.userInfo().isEmpty()) {
+        return false;
+    }
+
+    QString host = url.host().toLower();
+    if (host == QStringLiteral("localhost")
+        || host.endsWith(QStringLiteral(".localhost"))
+        || host.endsWith(QStringLiteral(".local"))
+        || host.endsWith(QStringLiteral(".internal"))) {
+        return false;
+    }
+
+    QString addressText = host;
+    if (addressText.startsWith(QLatin1Char('[')) && addressText.endsWith(QLatin1Char(']')))
+        addressText = addressText.mid(1, addressText.size() - 2);
+    const QHostAddress address(addressText);
+    if (address.isNull())
+        return true;
+
+    bool ipv4Ok = false;
+    const quint32 ipv4 = address.toIPv4Address(&ipv4Ok);
+    if (ipv4Ok) {
+        const quint8 first = static_cast<quint8>(ipv4 >> 24);
+        const quint8 second = static_cast<quint8>(ipv4 >> 16);
+        if (first == 0 || first == 10 || first == 127
+            || (first == 100 && second >= 64 && second <= 127)
+            || (first == 169 && second == 254)
+            || (first == 172 && second >= 16 && second <= 31)
+            || (first == 192 && second == 168)
+            || first >= 224) {
+            return false;
+        }
+        return true;
+    }
+    return !(address == QHostAddress::Any
+             || address == QHostAddress::AnyIPv4
+             || address == QHostAddress::AnyIPv6
+             || address.isLoopback() || address.isLinkLocal()
+             || address.isSiteLocal() || address.isUniqueLocalUnicast()
+             || address.isMulticast() || address.isBroadcast());
+}
+
 QString fetchableCoverUrl(const QString &rawUrl)
 {
     const QString resolved = CoverCache::resolveCoverUrl(rawUrl);
@@ -126,49 +175,10 @@ QString fetchableCoverUrl(const QString &rawUrl)
         return {};
 
     const QUrl url(resolved, QUrl::StrictMode);
-    if (!url.isValid()
-        || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0
-        || url.host().isEmpty() || !url.userInfo().isEmpty()) {
+    if (!isPublicHttpsUrl(url))
         return {};
-    }
     if (url.toEncoded().size() > kMaxPresenceImageUrlBytes)
         return {};
-
-    QString host = url.host().toLower();
-    if (host == QStringLiteral("localhost")
-        || host.endsWith(QStringLiteral(".localhost"))
-        || host.endsWith(QStringLiteral(".local"))
-        || host.endsWith(QStringLiteral(".internal"))) {
-        return {};
-    }
-
-    QString addressText = host;
-    if (addressText.startsWith(QLatin1Char('[')) && addressText.endsWith(QLatin1Char(']')))
-        addressText = addressText.mid(1, addressText.size() - 2);
-    const QHostAddress address(addressText);
-    if (!address.isNull()) {
-        bool ipv4Ok = false;
-        const quint32 ipv4 = address.toIPv4Address(&ipv4Ok);
-        if (ipv4Ok) {
-            const quint8 first = static_cast<quint8>(ipv4 >> 24);
-            const quint8 second = static_cast<quint8>(ipv4 >> 16);
-            if (first == 0 || first == 10 || first == 127
-                || (first == 100 && second >= 64 && second <= 127)
-                || (first == 169 && second == 254)
-                || (first == 172 && second >= 16 && second <= 31)
-                || (first == 192 && second == 168)
-                || first >= 224) {
-                return {};
-            }
-        } else if (address == QHostAddress::Any
-                   || address == QHostAddress::AnyIPv4
-                   || address == QHostAddress::AnyIPv6
-                   || address.isLoopback() || address.isLinkLocal()
-                   || address.isSiteLocal() || address.isUniqueLocalUnicast()
-                   || address.isMulticast() || address.isBroadcast()) {
-            return {};
-        }
-    }
     if (looksLikeCredentialBearingQuery(url))
         return {};
 
@@ -176,6 +186,17 @@ QString fetchableCoverUrl(const QString &rawUrl)
     QUrl safeUrl = url;
     safeUrl.setFragment({});
     return safeUrl.toString(QUrl::FullyEncoded);
+}
+
+QString publicSiteBase(const QString &rawBase)
+{
+    const QUrl url(rawBase.trimmed(), QUrl::StrictMode);
+    if (!isPublicHttpsUrl(url) || url.hasQuery() || url.hasFragment())
+        return {};
+    QString base = url.toString(QUrl::FullyEncoded);
+    while (base.endsWith(QLatin1Char('/')))
+        base.chop(1);
+    return base;
 }
 
 #if defined(Q_OS_UNIX)
@@ -298,12 +319,13 @@ void DiscordPresence::onPositionMsChanged(qint64 positionMs)
 
 QString DiscordPresence::semanticKey() const
 {
-    if (m_playbackState != PlayerEngine::Playing)
+    if (m_playbackState == PlayerEngine::Stopped)
         return QStringLiteral("clear");
     if (buildActivity(m_music, m_playbackState, 0, m_durationMs, 0).isEmpty())
         return QStringLiteral("clear");
 
     const QStringList parts = {
+        QString::number(static_cast<int>(m_playbackState)),
         musicKeyOf(m_music),
         m_music.title,
         m_music.artist,
@@ -347,13 +369,10 @@ void DiscordPresence::sendActivityNow()
         return;
     }
 
-    QJsonValue activityValue(QJsonValue::Null);
-    if (m_playbackState == PlayerEngine::Playing) {
-        const QJsonObject activity =
-            buildActivity(m_music, m_playbackState, m_positionMs, m_durationMs);
-        if (!activity.isEmpty())
-            activityValue = activity;
-    }
+    const QJsonObject activity =
+        buildActivity(m_music, m_playbackState, m_positionMs, m_durationMs);
+    const QJsonValue activityValue =
+        activity.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(activity);
     if (activityValue.isNull() && m_hasLastSent && !m_lastSentWasActive) {
         m_pendingSync = false;
         return;
@@ -411,7 +430,7 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
                                            qint64 positionMs, qint64 durationMs,
                                            qint64 nowMs)
 {
-    if (state != PlayerEngine::Playing)
+    if (state != PlayerEngine::Playing && state != PlayerEngine::Paused)
         return {};
 
     QString titleSource = music.title;
@@ -435,6 +454,17 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
             : I18n::instance().tr(QStringLiteral("unknownArtist"));
         stateLine = fitPresenceText(fallback);
     }
+    if (state == PlayerEngine::Paused) {
+        const QString suffix = QStringLiteral(" · ")
+            + I18n::instance().tr(QStringLiteral("discordPresencePaused"));
+        const int maxBaseUnits = kMaxPresenceTextUnits - suffix.size();
+        if (!stateLine.isEmpty() && maxBaseUnits >= 2)
+            stateLine = fitPresenceText(stateLine, 1, maxBaseUnits) + suffix;
+        else
+            stateLine = fitPresenceText(
+                I18n::instance().tr(QStringLiteral("discordPresencePaused")),
+                1, kMaxPresenceTextUnits);
+    }
     if (details.isEmpty())
         return {};
 
@@ -445,19 +475,42 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
     if (!stateLine.isEmpty() && stateLine != details)
         activity.insert(QStringLiteral("state"), stateLine);
 
-    const qint64 pos = qMax<qint64>(0, positionMs);
-    const qint64 dur = qMax<qint64>(0, durationMs);
-    const qint64 clampedPos = dur > 0 ? qMin(pos, dur) : pos;
-    const qint64 nowSec = (nowMs >= 0 ? nowMs : QDateTime::currentMSecsSinceEpoch()) / 1000;
-    const qint64 startSec = qMax<qint64>(0, nowSec - clampedPos / 1000);
-    QJsonObject timestamps;
-    timestamps.insert(QStringLiteral("start"), static_cast<double>(startSec));
-    if (dur > clampedPos) {
-        const qint64 endSec = nowSec + (dur - clampedPos) / 1000;
-        if (endSec > startSec)
-            timestamps.insert(QStringLiteral("end"), static_cast<double>(endSec));
+    if (state == PlayerEngine::Playing) {
+        const qint64 pos = qMax<qint64>(0, positionMs);
+        const qint64 dur = qMax<qint64>(0, durationMs);
+        const qint64 clampedPos = dur > 0 ? qMin(pos, dur) : pos;
+        const qint64 nowSec =
+            (nowMs >= 0 ? nowMs : QDateTime::currentMSecsSinceEpoch()) / 1000;
+        const qint64 startSec = qMax<qint64>(0, nowSec - clampedPos / 1000);
+        QJsonObject timestamps;
+        timestamps.insert(QStringLiteral("start"), static_cast<double>(startSec));
+        if (dur > clampedPos) {
+            const qint64 endSec = nowSec + (dur - clampedPos) / 1000;
+            if (endSec > startSec)
+                timestamps.insert(QStringLiteral("end"), static_cast<double>(endSec));
+        }
+        activity.insert(QStringLiteral("timestamps"), timestamps);
+    } else if (state == PlayerEngine::Paused) {
+        // Discord 会在省略 timestamps 时沿用上一帧的计时；显式发送空对象才会清除进度。
+        activity.insert(QStringLiteral("timestamps"), QJsonObject());
     }
-    activity.insert(QStringLiteral("timestamps"), timestamps);
+
+    const QString sourceBase = publicSiteBase(Theme::apiBase());
+    const QString songUrl = (!music.isLocalFile() && music.id > 0 && !sourceBase.isEmpty())
+        ? sourceBase + QStringLiteral("/detail/") + QString::number(music.id)
+        : QString();
+    const QString officialBase =
+        publicSiteBase(QString::fromLatin1(Theme::kDefaultApiBase));
+    const QString primaryUrl = !songUrl.isEmpty() ? songUrl : officialBase;
+    const auto isLinkableUrl = [](const QString &url) {
+        return !url.isEmpty() && url.toUtf8().size() <= 512;
+    };
+
+    if (isLinkableUrl(primaryUrl)) {
+        activity.insert(QStringLiteral("details_url"), primaryUrl);
+        if (!stateLine.isEmpty() && stateLine != details)
+            activity.insert(QStringLiteral("state_url"), primaryUrl);
+    }
 
     const QString coverUrl = fetchableCoverUrl(music.coverUrl);
     if (!coverUrl.isEmpty()) {
@@ -465,8 +518,38 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
         assets.insert(QStringLiteral("large_image"), coverUrl);
         if (!album.isEmpty() && album != details && album != stateLine)
             assets.insert(QStringLiteral("large_text"), album);
+        if (isLinkableUrl(primaryUrl))
+            assets.insert(QStringLiteral("large_url"), primaryUrl);
         activity.insert(QStringLiteral("assets"), assets);
     }
+
+    QJsonArray buttons;
+    const auto addButton = [&buttons](const QString &label, const QString &url) {
+        if (buttons.size() >= 2 || label.isEmpty() || url.isEmpty())
+            return;
+        if (label.size() > 32 || url.toUtf8().size() > 512)
+            return;
+        QJsonObject button;
+        button.insert(QStringLiteral("label"), label);
+        button.insert(QStringLiteral("url"), url);
+        buttons.append(button);
+    };
+
+    if (!songUrl.isEmpty()) {
+        addButton(fitPresenceText(
+                      I18n::instance().tr(QStringLiteral("discordPresenceOpenSong")),
+                      1, 32),
+                  songUrl);
+    }
+    if (!officialBase.isEmpty()) {
+        addButton(fitPresenceText(
+                      I18n::instance().tr(QStringLiteral("discordPresenceOpenWebsite")),
+                      1, 32),
+                  officialBase);
+    }
+    if (!buttons.isEmpty())
+        activity.insert(QStringLiteral("buttons"), buttons);
+
     activity.insert(QStringLiteral("instance"), false);
     return activity;
 }
@@ -725,8 +808,10 @@ void DiscordPresence::handleReady()
     m_hasLastSent = false;
     m_lastSentWasActive = false;
     m_lastSentSemanticKey.clear();
-    if (m_playbackState == PlayerEngine::Playing)
+    if (m_playbackState == PlayerEngine::Playing
+        || m_playbackState == PlayerEngine::Paused) {
         syncActivity(true);
+    }
 }
 
 void DiscordPresence::markDisconnected(bool abortSocket)
