@@ -274,6 +274,9 @@ static void testPayloadBuilding()
               && partySize.at(0).toInt() == 3
               && partySize.at(1).toInt() == 10,
           "一起听状态携带队伍人数");
+    check(togetherActivity.value(QStringLiteral("state")).toString()
+              == music.artist + QStringLiteral(" · 3/10"),
+          "一起听状态把队伍人数写入可见状态行");
     const QJsonArray togetherButtons =
         togetherActivity.value(QStringLiteral("buttons")).toArray();
     check(togetherButtons.size() == 2
@@ -295,8 +298,10 @@ static void testPayloadBuilding()
     check(togetherPaused.value(QStringLiteral("party")).toObject()
                   .value(QStringLiteral("id")).toString()
               == QStringLiteral("room-token-123")
-              && togetherPaused.value(QStringLiteral("buttons")).toArray().size() == 2,
-          "一起听暂停时仍显示队伍与加入按钮");
+              && togetherPaused.value(QStringLiteral("buttons")).toArray().size() == 2
+              && togetherPaused.value(QStringLiteral("state")).toString()
+                     == music.artist + QStringLiteral(" · 3/10 · 已暂停/Paused"),
+          "一起听暂停时仍显示队伍人数与加入按钮");
 
     const QStringList unsafeCovers = {
         QStringLiteral("http://cdn.example.com/cover.jpg"),
@@ -557,6 +562,8 @@ static void testIpcExchange()
                          == QStringLiteral("room-token-123")
                   && size.size() == 2 && size.at(0).toInt() == 2
                   && size.at(1).toInt() == 10
+                  && activity.value(QStringLiteral("state")).toString()
+                         == music.artist + QStringLiteral(" · 2/10")
                   && buttons.size() == 2
                   && buttons.at(0).toObject().value(QStringLiteral("label")).toString()
                          == QStringLiteral("加入一起听/Join Together");
