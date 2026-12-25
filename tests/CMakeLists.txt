@@ -99,6 +99,21 @@ set_tests_properties(stem-separation PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     TIMEOUT 25)
 
+add_executable(NekoMusicDiscordPresenceTest
+    discord_presence.cpp
+    "${PROJECT_SOURCE_DIR}/src/core/discordpresence.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/covercache.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/i18n.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/nekonetworkaccessmanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/usermanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/theme/thememanager.cpp")
+target_include_directories(NekoMusicDiscordPresenceTest PRIVATE
+    $<TARGET_PROPERTY:NekoMusic,INCLUDE_DIRECTORIES>)
+target_link_libraries(NekoMusicDiscordPresenceTest PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Multimedia Qt6::Test)
+add_test(NAME discord-presence COMMAND NekoMusicDiscordPresenceTest)
+set_tests_properties(discord-presence PROPERTIES TIMEOUT 30)
+
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui_smoke.cpp")
     return()
 endif()

@@ -235,6 +235,7 @@ set(SOURCES
         src/core/micsynccontroller.cpp
         src/core/shellbackdropsettings.cpp
         src/core/appearancesettings.cpp
+        src/core/discordpresence.cpp
         src/core/globalshortcutcontroller.cpp
         src/core/listmetaformat.cpp
         src/core/covercache.cpp
@@ -338,6 +339,7 @@ set(HEADERS
         src/core/micsynccontroller.h
         src/core/shellbackdropsettings.h
         src/core/appearancesettings.h
+        src/core/discordpresence.h
         src/core/globalshortcutcontroller.h
         src/core/covercache.h
         src/core/linuxtmpfscache.h

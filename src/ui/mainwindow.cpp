@@ -43,6 +43,7 @@
 #include "core/mcpserver.h"
 #include "core/mcpbridge.h"
 #include "core/i18n.h"
+#include "core/discordpresence.h"
 #include "core/apiclient.h"
 #include "core/httpprotocollabel.h"
 #include "core/musicdownloader.h"
@@ -501,6 +502,31 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(m_engine, &PlayerEngine::volumeChanged, m_systemMedia,
             &SystemMediaController::syncVolumeFromEngine);
     refreshSystemMediaIntegration();
+
+    auto &discordPresence = DiscordPresence::instance();
+    connect(m_engine, &PlayerEngine::stateChanged, this, &MainWindow::refreshDiscordPresence);
+    connect(m_engine, &PlayerEngine::mediaPlaybackStateChanged, this,
+            &MainWindow::refreshDiscordPresence);
+    connect(m_engine, &PlayerEngine::fadeComplete, this, &MainWindow::refreshDiscordPresence);
+    connect(m_engine, &PlayerEngine::currentMusicChanged, this,
+            &MainWindow::refreshDiscordPresence);
+    connect(m_engine, &PlayerEngine::musicStarted, this, &MainWindow::refreshDiscordPresence);
+    connect(m_engine, &PlayerEngine::durationChanged, this, &MainWindow::refreshDiscordPresence);
+    connect(m_engine, &PlayerEngine::positionChanged, &discordPresence,
+            &DiscordPresence::onPositionMsChanged);
+    connect(&PlaylistManager::instance(), &PlaylistManager::playlistChanged, this,
+            &MainWindow::refreshDiscordPresence);
+    connect(&PlaylistManager::instance(), &PlaylistManager::currentIndexChanged, this,
+            &MainWindow::refreshDiscordPresence);
+    connect(&PlaylistManager::instance(), &PlaylistManager::playModeChanged, this,
+            [this](const QString &) { refreshDiscordPresence(); });
+    connect(m_together, &TogetherRoomClient::stateChanged, this,
+            &MainWindow::refreshDiscordPresence);
+    connect(m_together, &TogetherRoomClient::playbackChanged, this,
+            &MainWindow::refreshDiscordPresence);
+    connect(m_together, &TogetherRoomClient::activeChanged, this,
+            [this](bool) { refreshDiscordPresence(); });
+    refreshDiscordPresence();
 
     // 连接主题变化信号
     connect(&Theme::ThemeManager::instance(), &Theme::ThemeManager::themeChanged,
@@ -4097,6 +4123,41 @@ void MainWindow::refreshSystemMediaIntegration()
         MusicInfo empty;
         m_systemMedia->updateMetadata(empty, 0);
     }
+}
+
+void MainWindow::refreshDiscordPresence()
+{
+    auto &discord = DiscordPresence::instance();
+    if (!m_engine) {
+        discord.updatePlayback(MusicInfo{}, PlayerEngine::Stopped, 0, 0);
+        return;
+    }
+
+    if (m_together && m_together->isActive()) {
+        const QVariantMap playback = m_together->playback();
+        const QString currentEntryId =
+            playback.value(QStringLiteral("currentEntryId")).toString();
+        const QVariantList items =
+            m_together->playlist().value(QStringLiteral("items")).toList();
+        MusicInfo current;
+        for (const QVariant &value : items) {
+            const QVariantMap item = value.toMap();
+            if (item.value(QStringLiteral("entryId")).toString() == currentEntryId) {
+                current = musicInfoFromTogetherItem(item);
+                break;
+            }
+        }
+        const bool playing = playback.value(QStringLiteral("playing")).toBool();
+        discord.updatePlayback(
+            current,
+            playing ? PlayerEngine::Playing : PlayerEngine::Paused,
+            m_together->estimatedPositionMs(),
+            m_engine->duration());
+        return;
+    }
+
+    discord.updatePlayback(m_engine->currentMusic(), m_engine->transportStateForOs(),
+                           m_engine->position(), m_engine->duration());
 }
 
 void MainWindow::togglePlaybackForSystemUi()
