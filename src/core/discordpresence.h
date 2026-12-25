@@ -39,6 +39,14 @@ public:
         int handshakeTimeoutMs = 5000;
     };
 
+    /** 一起听房间上下文：用于 Discord 队伍信息与加入按钮。 */
+    struct TogetherInfo {
+        QString roomUrl;
+        QString partyId;
+        int memberCount = 0;
+        int maxMembers = 0;
+    };
+
     static DiscordPresence &instance();
 
     explicit DiscordPresence(QObject *parent = nullptr);
@@ -51,11 +59,14 @@ public:
     void shutdown();
 
     /**
-     * 更新当前播放状态。只有 Playing 状态会展示活动，暂停/停止时清空。
+     * 更新当前播放状态。Playing / Paused 展示活动，Stopped 清空。
      * positionMs / durationMs 单位均为毫秒。
      */
     void updatePlayback(const MusicInfo &music, PlayerEngine::PlaybackState state,
                         qint64 positionMs, qint64 durationMs);
+    void updatePlayback(const MusicInfo &music, PlayerEngine::PlaybackState state,
+                        qint64 positionMs, qint64 durationMs,
+                        const TogetherInfo &together);
 
     /** 播放进度变化；仅在检测到跳转偏差时刷新时间戳，避免频繁发送。 */
     void onPositionMsChanged(qint64 positionMs);
@@ -63,6 +74,9 @@ public:
     /** 构造 Discord activity 对象；无需展示时返回空对象。 */
     static QJsonObject buildActivity(const MusicInfo &music, PlayerEngine::PlaybackState state,
                                      qint64 positionMs, qint64 durationMs, qint64 nowMs = -1);
+    static QJsonObject buildActivity(const MusicInfo &music, PlayerEngine::PlaybackState state,
+                                     qint64 positionMs, qint64 durationMs, qint64 nowMs,
+                                     const TogetherInfo &together);
 
     /** 编码 Discord IPC 帧：小端 opcode + 小端长度 + JSON 负载。 */
     static QByteArray encodeFrame(quint32 opcode, const QByteArray &payload);
@@ -113,6 +127,7 @@ private:
     PlayerEngine::PlaybackState m_playbackState = PlayerEngine::Stopped;
     qint64 m_positionMs = 0;
     qint64 m_durationMs = 0;
+    TogetherInfo m_together;
 
     bool m_pendingSync = false;
     bool m_hasLastSent = false;

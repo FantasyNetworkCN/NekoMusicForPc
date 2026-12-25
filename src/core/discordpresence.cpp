@@ -6,7 +6,6 @@
 #include "discordpresence.h"
 
 #include "core/covercache.h"
-#include "core/i18n.h"
 #include "theme/theme.h"
 
 #include <QCoreApplication>
@@ -41,6 +40,12 @@ constexpr int kMinPresenceTextUnits = 2;
 constexpr int kMaxPresenceImageUrlBytes = 256;
 constexpr int kMaxIpcFrameBytes = 1024 * 1024;
 constexpr qint64 kSeekDriftThresholdMs = 3000;
+
+const QString kDiscordOpenSongText = QStringLiteral("查看音乐/Visit Music");
+const QString kDiscordJoinTogetherText = QStringLiteral("加入一起听/Join Together");
+const QString kDiscordPausedText = QStringLiteral("已暂停/Paused");
+const QString kDiscordLocalText = QStringLiteral("本地/Local");
+const QString kDiscordUnknownArtistText = QStringLiteral("未知艺术家/Unknown Artist");
 
 QString sanitizePresenceText(const QString &raw)
 {
@@ -291,10 +296,18 @@ void DiscordPresence::shutdown()
 void DiscordPresence::updatePlayback(const MusicInfo &music, PlayerEngine::PlaybackState state,
                                      qint64 positionMs, qint64 durationMs)
 {
+    updatePlayback(music, state, positionMs, durationMs, TogetherInfo());
+}
+
+void DiscordPresence::updatePlayback(const MusicInfo &music, PlayerEngine::PlaybackState state,
+                                     qint64 positionMs, qint64 durationMs,
+                                     const TogetherInfo &together)
+{
     m_music = music;
     m_playbackState = state;
     m_positionMs = qMax<qint64>(0, positionMs);
     m_durationMs = qMax<qint64>(0, durationMs);
+    m_together = together;
 
     if (m_shuttingDown || !m_ready)
         return;
@@ -321,7 +334,7 @@ QString DiscordPresence::semanticKey() const
 {
     if (m_playbackState == PlayerEngine::Stopped)
         return QStringLiteral("clear");
-    if (buildActivity(m_music, m_playbackState, 0, m_durationMs, 0).isEmpty())
+    if (buildActivity(m_music, m_playbackState, 0, m_durationMs, 0, m_together).isEmpty())
         return QStringLiteral("clear");
 
     const QStringList parts = {
@@ -332,6 +345,10 @@ QString DiscordPresence::semanticKey() const
         m_music.album,
         m_music.coverUrl,
         QString::number(m_durationMs / 1000),
+        m_together.partyId,
+        m_together.roomUrl,
+        QString::number(m_together.memberCount),
+        QString::number(m_together.maxMembers),
     };
     return parts.join(QChar(0x1F));
 }
@@ -370,7 +387,7 @@ void DiscordPresence::sendActivityNow()
     }
 
     const QJsonObject activity =
-        buildActivity(m_music, m_playbackState, m_positionMs, m_durationMs);
+        buildActivity(m_music, m_playbackState, m_positionMs, m_durationMs, -1, m_together);
     const QJsonValue activityValue =
         activity.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(activity);
     if (activityValue.isNull() && m_hasLastSent && !m_lastSentWasActive) {
@@ -430,6 +447,14 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
                                            qint64 positionMs, qint64 durationMs,
                                            qint64 nowMs)
 {
+    return buildActivity(music, state, positionMs, durationMs, nowMs, TogetherInfo());
+}
+
+QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
+                                           PlayerEngine::PlaybackState state,
+                                           qint64 positionMs, qint64 durationMs,
+                                           qint64 nowMs, const TogetherInfo &together)
+{
     if (state != PlayerEngine::Playing && state != PlayerEngine::Paused)
         return {};
 
@@ -449,21 +474,18 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
     else if (!album.isEmpty() && album != details)
         stateLine = album;
     if (stateLine.isEmpty()) {
-        const QString fallback = music.isLocalFile()
-            ? I18n::instance().tr(QStringLiteral("localMusicBadge"))
-            : I18n::instance().tr(QStringLiteral("unknownArtist"));
+        const QString fallback =
+            music.isLocalFile() ? kDiscordLocalText : kDiscordUnknownArtistText;
         stateLine = fitPresenceText(fallback);
     }
     if (state == PlayerEngine::Paused) {
-        const QString suffix = QStringLiteral(" · ")
-            + I18n::instance().tr(QStringLiteral("discordPresencePaused"));
+        const QString suffix = QStringLiteral(" · ") + kDiscordPausedText;
         const int maxBaseUnits = kMaxPresenceTextUnits - suffix.size();
         if (!stateLine.isEmpty() && maxBaseUnits >= 2)
             stateLine = fitPresenceText(stateLine, 1, maxBaseUnits) + suffix;
         else
-            stateLine = fitPresenceText(
-                I18n::instance().tr(QStringLiteral("discordPresencePaused")),
-                1, kMaxPresenceTextUnits);
+            stateLine =
+                fitPresenceText(kDiscordPausedText, 1, kMaxPresenceTextUnits);
     }
     if (details.isEmpty())
         return {};
@@ -493,6 +515,29 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
     } else if (state == PlayerEngine::Paused) {
         // Discord 会在省略 timestamps 时沿用上一帧的计时；显式发送空对象才会清除进度。
         activity.insert(QStringLiteral("timestamps"), QJsonObject());
+    }
+
+    const bool hasTogether = !together.partyId.trimmed().isEmpty()
+        || !together.roomUrl.trimmed().isEmpty()
+        || together.memberCount > 0;
+    if (hasTogether) {
+        QString partyId = together.partyId.trimmed();
+        if (partyId.isEmpty())
+            partyId = together.roomUrl.trimmed();
+        if (partyId.size() > 128)
+            partyId.truncate(128);
+        if (!partyId.isEmpty()) {
+            const int maxMembers = together.maxMembers > 0 ? together.maxMembers : 10;
+            const int memberCount =
+                qBound(1, together.memberCount > 0 ? together.memberCount : 1, maxMembers);
+            QJsonObject party;
+            party.insert(QStringLiteral("id"), partyId);
+            QJsonArray size;
+            size.append(memberCount);
+            size.append(maxMembers);
+            party.insert(QStringLiteral("size"), size);
+            activity.insert(QStringLiteral("party"), party);
+        }
     }
 
     const QString sourceBase = publicSiteBase(Theme::apiBase());
@@ -532,10 +577,14 @@ QJsonObject DiscordPresence::buildActivity(const MusicInfo &music,
         buttons.append(button);
     };
 
+    if (hasTogether) {
+        const QString joinUrl = publicSiteBase(together.roomUrl);
+        if (!joinUrl.isEmpty()) {
+            addButton(fitPresenceText(kDiscordJoinTogetherText, 1, 32), joinUrl);
+        }
+    }
     if (!songUrl.isEmpty()) {
-        addButton(fitPresenceText(
-                      I18n::instance().tr(QStringLiteral("discordPresenceOpenSong")),
-                      1, 32),
+        addButton(fitPresenceText(kDiscordOpenSongText, 1, 32),
                   songUrl);
     }
     if (!buttons.isEmpty())

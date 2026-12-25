@@ -4148,11 +4148,24 @@ void MainWindow::refreshDiscordPresence()
             }
         }
         const bool playing = playback.value(QStringLiteral("playing")).toBool();
+        DiscordPresence::TogetherInfo together;
+        together.roomUrl = m_together->roomUrl();
+        together.partyId = m_together->roomToken();
+        const QVariantMap room = m_together->roomState();
+        together.memberCount = room.value(QStringLiteral("memberCount"),
+                                          m_together->members().size()).toInt();
+        together.maxMembers =
+            room.value(QStringLiteral("maxMembers"), 10).toInt();
+        if (together.memberCount <= 0)
+            together.memberCount = qMax(1, m_together->members().size());
+        if (together.maxMembers <= 0)
+            together.maxMembers = qMax(10, together.memberCount);
         discord.updatePlayback(
             current,
             playing ? PlayerEngine::Playing : PlayerEngine::Paused,
             m_together->estimatedPositionMs(),
-            m_engine->duration());
+            m_engine->duration(),
+            together);
         return;
     }
 

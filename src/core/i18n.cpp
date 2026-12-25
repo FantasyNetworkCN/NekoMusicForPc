@@ -825,8 +825,6 @@ static QMap<QString, QString> zhCN()
     m["systemNotifyEnable"] = QStringLiteral("系统通知");
     m["systemNotifyHint"] = QStringLiteral("有人回复你的评论时，除应用内提醒外也弹出桌面通知");
     m["systemNotifyMissedFmt"] = QStringLiteral("断线期间收到 %1 条新消息");
-    m["discordPresenceOpenSong"] = QStringLiteral("查看歌曲页面");
-    m["discordPresencePaused"] = QStringLiteral("已暂停");
 
     // --- 扫码登录补漏（此前只有英表有，简中/猫娘会显示键名）---
     m["qrLoginExpired"] = QStringLiteral("二维码已过期，请点击刷新");
@@ -1329,8 +1327,6 @@ static QMap<QString, QString> nyaCN()
     m["systemNotifyEnable"] = QStringLiteral("电脑通知喵~");
     m["systemNotifyHint"] = QStringLiteral("有人回你评论的时候，桌面上也会弹出来喵~");
     m["systemNotifyMissedFmt"] = QStringLiteral("刚才没连上，攒了 %1 条新消息喵~");
-    m["discordPresenceOpenSong"] = QStringLiteral("查看歌曲页面喵~");
-    m["discordPresencePaused"] = QStringLiteral("暂停了喵~");
 
     // --- QQ 音乐歌单导入喵~ ---
     m["importQqPlaylist"] = QStringLiteral("导入QQ音乐歌单喵~");
@@ -2184,8 +2180,6 @@ static QMap<QString, QString> enUS()
     m["systemNotifyEnable"] = "Desktop notifications";
     m["systemNotifyHint"] = "Also pop a desktop notification when someone replies to your comment";
     m["systemNotifyMissedFmt"] = "%1 new messages arrived while reconnecting";
-    m["discordPresenceOpenSong"] = "View song page";
-    m["discordPresencePaused"] = "Paused";
 
     // --- Sign-in prompt (was missing from every table) ---
     m["loginRequired"] = "Please sign in first";

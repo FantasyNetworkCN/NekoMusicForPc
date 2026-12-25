@@ -103,7 +103,6 @@ add_executable(NekoMusicDiscordPresenceTest
     discord_presence.cpp
     "${PROJECT_SOURCE_DIR}/src/core/discordpresence.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/covercache.cpp"
-    "${PROJECT_SOURCE_DIR}/src/core/i18n.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/nekonetworkaccessmanager.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/usermanager.cpp"
     "${PROJECT_SOURCE_DIR}/src/theme/thememanager.cpp")

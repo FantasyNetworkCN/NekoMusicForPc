@@ -1,5 +1,4 @@
 #include "core/discordpresence.h"
-#include "core/i18n.h"
 #include "theme/theme.h"
 
 #include <QCoreApplication>
@@ -222,8 +221,8 @@ static void testPayloadBuilding()
     const QJsonArray buttons = activity.value(QStringLiteral("buttons")).toArray();
     check(buttons.size() == 1, "在线歌曲只提供歌曲页面按钮");
     check(buttons.at(0).toObject().value(QStringLiteral("label")).toString()
-              == I18n::instance().tr(QStringLiteral("discordPresenceOpenSong")),
-          "歌曲页面按钮使用本地化文案");
+              == QStringLiteral("查看音乐/Visit Music"),
+          "歌曲页面按钮使用固定中英文案");
     check(buttons.at(0).toObject().value(QStringLiteral("url")).toString()
               == QStringLiteral("https://music.nekocore.cn/detail/42"),
           "歌曲页面按钮指向对应音乐详情页");
@@ -249,7 +248,7 @@ static void testPayloadBuilding()
           "暂停时保留歌曲名");
     check(paused.value(QStringLiteral("state")).toString()
               == music.artist + QStringLiteral(" · ")
-                     + I18n::instance().tr(QStringLiteral("discordPresencePaused")),
+                     + QStringLiteral("已暂停/Paused"),
           "暂停时在歌手后显示暂停状态");
     check(paused.value(QStringLiteral("timestamps")).isObject()
               && paused.value(QStringLiteral("timestamps")).toObject().isEmpty(),
@@ -259,6 +258,45 @@ static void testPayloadBuilding()
     check(paused.value(QStringLiteral("details_url")).toString()
               == QStringLiteral("https://music.nekocore.cn/detail/42"),
           "暂停时保留页面链接");
+
+    DiscordPresence::TogetherInfo together;
+    together.roomUrl = QStringLiteral("https://music.nekocore.cn/together/room-token-123");
+    together.partyId = QStringLiteral("room-token-123");
+    together.memberCount = 3;
+    together.maxMembers = 10;
+    const QJsonObject togetherActivity = DiscordPresence::buildActivity(
+        music, PlayerEngine::Playing, 65000, 240000, nowMs, together);
+    const QJsonObject party = togetherActivity.value(QStringLiteral("party")).toObject();
+    const QJsonArray partySize = party.value(QStringLiteral("size")).toArray();
+    check(party.value(QStringLiteral("id")).toString()
+                  == QStringLiteral("room-token-123")
+              && partySize.size() == 2
+              && partySize.at(0).toInt() == 3
+              && partySize.at(1).toInt() == 10,
+          "一起听状态携带队伍人数");
+    const QJsonArray togetherButtons =
+        togetherActivity.value(QStringLiteral("buttons")).toArray();
+    check(togetherButtons.size() == 2
+              && togetherButtons.at(0).toObject()
+                         .value(QStringLiteral("label")).toString()
+                     == QStringLiteral("加入一起听/Join Together")
+              && togetherButtons.at(0).toObject()
+                         .value(QStringLiteral("url")).toString()
+                     == together.roomUrl
+              && togetherButtons.at(1).toObject()
+                         .value(QStringLiteral("label")).toString()
+                     == QStringLiteral("查看音乐/Visit Music")
+              && togetherButtons.at(1).toObject()
+                         .value(QStringLiteral("url")).toString()
+                     == QStringLiteral("https://music.nekocore.cn/detail/42"),
+          "一起听状态提供加入按钮和音乐按钮");
+    const QJsonObject togetherPaused = DiscordPresence::buildActivity(
+        music, PlayerEngine::Paused, 65000, 240000, nowMs, together);
+    check(togetherPaused.value(QStringLiteral("party")).toObject()
+                  .value(QStringLiteral("id")).toString()
+              == QStringLiteral("room-token-123")
+              && togetherPaused.value(QStringLiteral("buttons")).toArray().size() == 2,
+          "一起听暂停时仍显示队伍与加入按钮");
 
     const QStringList unsafeCovers = {
         QStringLiteral("http://cdn.example.com/cover.jpg"),
@@ -327,6 +365,9 @@ static void testPayloadBuilding()
           "本地文件无标题时使用文件名");
     check(!localActivity.value(QStringLiteral("state")).toString().isEmpty(),
           "本地文件无歌手时显示本地标识");
+    check(localActivity.value(QStringLiteral("state")).toString()
+              == QStringLiteral("本地/Local"),
+          "本地标识使用固定中英文案");
     check(!localActivity.contains(QStringLiteral("buttons")),
           "本地文件不生成跳转按钮");
     check(!localActivity.contains(QStringLiteral("details_url"))
@@ -442,7 +483,7 @@ static void testIpcExchange()
                                          .value(QStringLiteral("args")).toObject()
                                          .value(QStringLiteral("activity")).toObject();
         const QString pausedSuffix = QStringLiteral(" · ")
-            + I18n::instance().tr(QStringLiteral("discordPresencePaused"));
+            + QStringLiteral("已暂停/Paused");
         check(!activity.isEmpty()
                   && activity.value(QStringLiteral("details")).toString()
                          == music.title
@@ -493,6 +534,34 @@ static void testIpcExchange()
                       == nextMusic.title;
           }, 2000),
           "切歌后更新为新的歌曲信息");
+
+    DiscordPresence::TogetherInfo together;
+    together.roomUrl = QStringLiteral("https://music.nekocore.cn/together/room-token-123");
+    together.partyId = QStringLiteral("room-token-123");
+    together.memberCount = 2;
+    together.maxMembers = 10;
+    presence.updatePlayback(nextMusic, PlayerEngine::Playing, 0, 200000, together);
+    check(waitFor([&]() {
+              const auto frames = server.setActivities();
+              if (frames.isEmpty())
+                  return false;
+              const QJsonObject activity = frames.last()
+                                               .value(QStringLiteral("args")).toObject()
+                                               .value(QStringLiteral("activity")).toObject();
+              const QJsonArray size = activity.value(QStringLiteral("party")).toObject()
+                                          .value(QStringLiteral("size")).toArray();
+              const QJsonArray buttons =
+                  activity.value(QStringLiteral("buttons")).toArray();
+              return activity.value(QStringLiteral("party")).toObject()
+                             .value(QStringLiteral("id")).toString()
+                         == QStringLiteral("room-token-123")
+                  && size.size() == 2 && size.at(0).toInt() == 2
+                  && size.at(1).toInt() == 10
+                  && buttons.size() == 2
+                  && buttons.at(0).toObject().value(QStringLiteral("label")).toString()
+                         == QStringLiteral("加入一起听/Join Together");
+          }, 2000),
+          "一起听状态发送加入按钮与队伍信息");
 
     presence.shutdown();
     check(waitFor([&]() { return !presence.isConnected(); }, 1000),
