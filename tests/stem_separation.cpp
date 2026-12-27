@@ -26,6 +26,7 @@
 #include <QTest>
 
 #include <algorithm>
+#include <cstring>
 
 namespace {
 
@@ -33,18 +34,28 @@ QByteArray trackFixture(quint32 seconds = 1)
 {
     constexpr quint32 sampleRate = 44100;
     const quint32 frames = sampleRate * seconds;
+    const quint32 dataBytes = frames * 8;
     QByteArray data;
     QDataStream wav(&data, QIODevice::WriteOnly);
     wav.setByteOrder(QDataStream::LittleEndian);
     wav.writeRawData("RIFF", 4);
-    wav << quint32(36 + frames * 2);
+    wav << quint32(4 + (8 + 16) + (8 + 4) + (8 + 24) + (8 + dataBytes));
     wav.writeRawData("WAVEfmt ", 8);
-    wav << quint32(16) << quint16(1) << quint16(1) << sampleRate
-        << quint32(sampleRate * 2) << quint16(2) << quint16(16);
+    wav << quint32(16) << quint16(3) << quint16(2) << sampleRate
+        << quint32(sampleRate * 8) << quint16(8) << quint16(32);
+    wav.writeRawData("fact", 4);
+    wav << quint32(4) << frames;
+    wav.writeRawData("PEAK", 4);
+    wav << quint32(24) << quint32(0) << quint32(0) << qint64(0) << qint64(0);
     wav.writeRawData("data", 4);
-    wav << quint32(frames * 2);
-    for (quint32 frame = 0; frame < frames; ++frame)
-        wav << qint16(frame % 110 < 55 ? 600 : -600);
+    wav << dataBytes;
+    for (quint32 frame = 0; frame < frames; ++frame) {
+        const float sample = (frame % 110 < 55 ? 600 : -600) / 32768.0f;
+        quint32 bits = 0;
+        static_assert(sizeof(bits) == sizeof(sample));
+        memcpy(&bits, &sample, sizeof(bits));
+        wav << bits << bits;
+    }
     return data;
 }
 
@@ -112,9 +123,9 @@ void StemTest::cachedJobWithOnlyDone()
                     ++streamRequests;
                     socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                                   "Connection: close\r\n\r\n: connected\r\n\r\n"
-                                  "event: done\r\ndata: {\"vocalsUrl\":\"/vocals.mp3\","
-                                  "\"accompanimentUrl\":\"/accompaniment.mp3\"}");
-                } else if (request.startsWith("GET /vocals.mp3 ") || request.startsWith("GET /accompaniment.mp3 ")) {
+                                  "event: done\r\ndata: {\"vocalsUrl\":\"/vocals.wav\","
+                                  "\"accompanimentUrl\":\"/accompaniment.wav\"}");
+                } else if (request.startsWith("GET /vocals.wav ") || request.startsWith("GET /accompaniment.wav ")) {
                     ++trackRequests;
                     socket->write("HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: "
                                   + QByteArray::number(audio.size()) + "\r\nConnection: close\r\n\r\n" + audio);
@@ -239,8 +250,8 @@ void StemTest::followsTracksAndRestoresPreference()
                     socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                                   "Connection: close\r\n\r\n");
                     if (track == 40101) {
-                        socket->write("event: done\ndata: {\"vocalsUrl\":\"/old-vocals.mp3\","
-                                      "\"accompanimentUrl\":\"/old-accompaniment.mp3\"}\n\n");
+                        socket->write("event: done\ndata: {\"vocalsUrl\":\"/old-vocals.wav\","
+                                      "\"accompanimentUrl\":\"/old-accompaniment.wav\"}\n\n");
                         socket->disconnectFromHost();
                     } else {
                         socket->write("event: queued\ndata: {\"queuePosition\":1}\n\n");
@@ -326,7 +337,7 @@ void StemTest::cachedChunksFollowTrackChanges()
     constexpr int secondId = 72002;
     const auto writeCache = [](int id) {
         const QDir cache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
-                         + QStringLiteral("/stem-cache/") + QString::number(id));
+                         + QStringLiteral("/stem-cache-v4/") + QString::number(id));
         if (!QDir().mkpath(cache.absolutePath()))
             return false;
         const auto write = [&](const QString &name, const QByteArray &bytes) {
@@ -334,8 +345,8 @@ void StemTest::cachedChunksFollowTrackChanges()
             return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
         };
         const QByteArray audio = trackFixture(4);
-        return write(QStringLiteral("vocals-chunk-000.mp3"), audio)
-            && write(QStringLiteral("accompaniment-chunk-000.mp3"), audio)
+        return write(QStringLiteral("vocals-chunk-000.wav"), audio)
+            && write(QStringLiteral("accompaniment-chunk-000.wav"), audio)
             && write(QStringLiteral("chunk-000.json"),
                      R"({"index":0,"startSec":0,"endSec":4,"totalChunks":1})");
     };

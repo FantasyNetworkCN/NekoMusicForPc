@@ -14,8 +14,8 @@
 class QAudioBuffer;
 class QAudioDecoder;
 class QAudioSink;
+class QFile;
 class QIODevice;
-class QTemporaryFile;
 
 /**
  * 单路 PCM 人声 / 伴奏混音器。
@@ -93,12 +93,17 @@ private:
         std::function<void(bool ok, const QVector<float> &samples, int sampleRate,
                            const QString &message)>;
     struct FullTrack {
-        std::shared_ptr<QTemporaryFile> pcm;
+        std::shared_ptr<QFile> file;
+        qint64 dataOffset = 0;
         int sampleRate = 0;
         qint64 frames = 0;
+        int channels = 0;
+        int formatTag = 0;
+        int bitsPerSample = 0;
         qint64 firstFrame = -1;
         QVector<float> window;
 
+        bool open(const QString &path);
         bool sample(double seconds, float &left, float &right);
     };
     struct FullTracks {

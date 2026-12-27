@@ -873,19 +873,19 @@ void StemMixerDialog::applyStemVolumes()
 QString StemMixerDialog::musicCacheDir() const
 {
     const QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-    return base + QStringLiteral("/stem-cache/") + QString::number(m_music.id);
+    return base + QStringLiteral("/stem-cache-v4/") + QString::number(m_music.id);
 }
 
 QString StemMixerDialog::chunkVocalsPath(int index) const
 {
     return musicCacheDir()
-            + QStringLiteral("/vocals-chunk-%1.mp3").arg(index, 3, 10, QChar('0'));
+            + QStringLiteral("/vocals-chunk-%1.wav").arg(index, 3, 10, QChar('0'));
 }
 
 QString StemMixerDialog::chunkAccompanimentPath(int index) const
 {
     return musicCacheDir()
-            + QStringLiteral("/accompaniment-chunk-%1.mp3").arg(index, 3, 10, QChar('0'));
+            + QStringLiteral("/accompaniment-chunk-%1.wav").arg(index, 3, 10, QChar('0'));
 }
 
 QString StemMixerDialog::chunkManifestPath(int index) const
@@ -896,8 +896,8 @@ QString StemMixerDialog::chunkManifestPath(int index) const
 
 QString StemMixerDialog::fullTrackPath(bool vocals) const
 {
-    return musicCacheDir() + (vocals ? QStringLiteral("/full-vocals.mp3")
-                                   : QStringLiteral("/full-accompaniment.mp3"));
+    return musicCacheDir() + (vocals ? QStringLiteral("/full-vocals.wav")
+                                   : QStringLiteral("/full-accompaniment.wav"));
 }
 
 void StemMixerDialog::downloadFile(const QString &url, const QString &destination,

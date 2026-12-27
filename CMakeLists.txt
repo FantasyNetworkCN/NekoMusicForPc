@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(NekoMusic
-        VERSION 2026.1225.78
+        VERSION 2026.1228.79
         LANGUAGES CXX
 )
 

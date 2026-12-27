@@ -3,20 +3,21 @@
 #include <QAudioBuffer>
 #include <QAudioDecoder>
 #include <QAudioSink>
+#include <QDataStream>
 #include <QDebug>
+#include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
-#include <QTemporaryFile>
 #include <QUrl>
 
 #include <algorithm>
+#include <cstring>
 #include <cmath>
 #include <limits>
 
 namespace {
 
 constexpr int kStemSampleRate = 44100;
-constexpr int kMp3DelayAt44k = 1105;
 constexpr qint64 kSeekResetThresholdUs = 300000;
 constexpr int kFullTrackIndex = -2;
 
@@ -212,6 +213,76 @@ void StemAudioMixer::clearChunks()
     resetOutput();
 }
 
+bool StemAudioMixer::FullTrack::open(const QString &path)
+{
+    file = std::make_shared<QFile>(path);
+    if (!file->open(QIODevice::ReadOnly))
+        return false;
+    QDataStream input(file.get());
+    input.setByteOrder(QDataStream::LittleEndian);
+    char header[12];
+    if (input.readRawData(header, 12) != 12
+        || std::memcmp(header, "RIFF", 4) != 0
+        || std::memcmp(header + 8, "WAVE", 4) != 0) {
+        return false;
+    }
+    bool haveFormat = false;
+    bool haveData = false;
+    quint32 dataBytes = 0;
+    while (!input.atEnd()) {
+        char id[4];
+        if (input.readRawData(id, 4) != 4)
+            break;
+        quint32 size = 0;
+        input >> size;
+        if (std::memcmp(id, "fmt ", 4) == 0) {
+            QByteArray bytes(int(size), Qt::Uninitialized);
+            if (size < 16 || input.readRawData(bytes.data(), int(size)) != int(size))
+                return false;
+            QDataStream format(&bytes, QIODevice::ReadOnly);
+            format.setByteOrder(QDataStream::LittleEndian);
+            quint16 tag = 0, channelCount = 0, align = 0, bits = 0;
+            quint32 rate = 0, byteRate = 0;
+            format >> tag >> channelCount >> rate >> byteRate >> align >> bits;
+            if (tag == 0xfffe) {
+                if (size < 40)
+                    return false;
+                format.skipRawData(8);
+                quint16 subTag = 0;
+                format >> subTag;
+                tag = subTag;
+            }
+            if ((tag != 3 || bits != 32) && (tag != 1 || bits != 16))
+                return false;
+            channels = channelCount;
+            sampleRate = int(rate);
+            formatTag = tag;
+            bitsPerSample = bits;
+            haveFormat = channels == 2 && sampleRate > 0;
+        } else if (std::memcmp(id, "data", 4) == 0) {
+            dataOffset = file->pos();
+            dataBytes = size;
+            haveData = true;
+            break;
+        } else {
+            if (input.skipRawData(qint64(size) + (size & 1U)) < 0)
+                return false;
+            continue;
+        }
+        if (size & 1U)
+            input.skipRawData(1);
+    }
+    if (!haveFormat || !haveData || channels != 2 || sampleRate <= 0)
+        return false;
+    const qint64 frameBytes = channels * (bitsPerSample / 8);
+    if (frameBytes <= 0 || dataBytes < quint32(frameBytes))
+        return false;
+    frames = dataBytes / frameBytes;
+    firstFrame = -1;
+    window.clear();
+    return frames > 1;
+}
+
 bool StemAudioMixer::FullTrack::sample(double seconds, float &left, float &right)
 {
     const double offset = seconds * sampleRate;
@@ -224,13 +295,28 @@ bool StemAudioMixer::FullTrack::sample(double seconds, float &left, float &right
         const qint64 framesPerWindow = qint64(sampleRate) * 4;
         firstFrame = first / framesPerWindow * framesPerWindow;
         const qint64 count = qMin(frames - firstFrame, framesPerWindow + 1);
-        window.resize(count * 2);
-        const qint64 bytes = count * 2 * sizeof(float);
-        if (!pcm->seek(firstFrame * 2 * sizeof(float))
-            || pcm->read(reinterpret_cast<char *>(window.data()), bytes) != bytes) {
+        const qint64 frameBytes = qint64(channels) * (bitsPerSample / 8);
+        const qint64 bytes = count * frameBytes;
+        QByteArray raw(bytes, Qt::Uninitialized);
+        if (!file->seek(dataOffset + firstFrame * frameBytes)
+            || file->read(raw.data(), bytes) != bytes) {
             firstFrame = -1;
             window.clear();
             return false;
+        }
+        window.resize(count * 2);
+        const uchar *base = reinterpret_cast<const uchar *>(raw.constData());
+        for (qint64 frame = 0; frame < count; ++frame) {
+            const uchar *frameData = base + frame * frameBytes;
+            if (formatTag == 3) {
+                const auto *values = reinterpret_cast<const float *>(frameData);
+                window[frame * 2] = values[0];
+                window[frame * 2 + 1] = values[1];
+            } else {
+                const auto *values = reinterpret_cast<const qint16 *>(frameData);
+                window[frame * 2] = values[0] / 32768.0f;
+                window[frame * 2 + 1] = values[1] / 32768.0f;
+            }
         }
     }
     const qsizetype a = (first - firstFrame) * 2;
@@ -246,42 +332,13 @@ void StemAudioMixer::loadFullTracks(const QString &vocalsPath, const QString &ac
     if (m_fullTracks)
         return;
     auto tracks = std::make_shared<FullTracks>();
-    for (auto *track : {&tracks->vocals, &tracks->accompaniment}) {
-        track->pcm = std::make_shared<QTemporaryFile>();
-        if (!track->pcm->open()) {
-            emit fullTracksFailed(track->pcm->errorString());
-            return;
-        }
+    if (!tracks->vocals.open(vocalsPath) || !tracks->accompaniment.open(accompanimentPath)) {
+        emit fullTracksFailed(QStringLiteral("全曲分离音轨无法读取"));
+        return;
     }
+    tracks->ready = true;
     m_fullTracks = tracks;
-    const auto decodeTrack = [this, tracks](const QString &path, FullTrack *track) {
-        decodeAudio(path, [this, tracks, track](const QAudioBuffer &buffer) {
-            if (m_fullTracks != tracks)
-                return false;
-            QVector<float> samples;
-            appendStereo(buffer, samples, &track->sampleRate);
-            const qint64 bytes = samples.size() * sizeof(float);
-            return !samples.isEmpty()
-                && track->pcm->write(reinterpret_cast<const char *>(samples.constData()), bytes) == bytes;
-        }, [this, tracks, track](bool ok, const QString &message) {
-            if (m_fullTracks != tracks)
-                return;
-            if (ok && track->pcm->flush())
-                track->frames = track->pcm->size() / (2 * sizeof(float));
-            if (track->frames <= 1 || track->sampleRate <= 0) {
-                m_fullTracks.reset();
-                emit fullTracksFailed(message.isEmpty() ? QStringLiteral("全曲分离音轨为空或无法写入缓存") : message);
-                return;
-            }
-            if (tracks->vocals.frames > 1 && tracks->accompaniment.frames > 1) {
-                tracks->ready = true;
-                emit fullTracksReady();
-            }
-        });
-    };
-    decodeTrack(vocalsPath, &tracks->vocals);
-    if (m_fullTracks == tracks)
-        decodeTrack(accompanimentPath, &tracks->accompaniment);
+    emit fullTracksReady();
 }
 
 void StemAudioMixer::resetOutput()
@@ -366,16 +423,12 @@ void StemAudioMixer::finishLoadIfReady(const std::shared_ptr<ChunkLoad> &load)
 
     auto finalize = [&spec](const QVector<float> &samples, int sourceRate) {
         const int decodedFrames = samples.size() / 2;
-        const int expectedSourceFrames = qMax(
-            1, qRound((spec.endSec - spec.startSec) * sourceRate));
-        const int extraFrames = qMax(0, decodedFrames - expectedSourceFrames);
-        const int delayFrames = qRound(kMp3DelayAt44k * qreal(sourceRate)
-                                       / kStemSampleRate);
-        const int startTrim = qMin(delayFrames, extraFrames);
+        const int expectedSourceFrames = qMax(1, qRound((spec.endSec - spec.startSec) * sourceRate));
+        const int sourceFrames = qMin(decodedFrames, expectedSourceFrames);
         const int targetFrames = qMax(
             1, qRound((spec.endSec - spec.startSec) * kStemSampleRate));
-        return resampleTrack(samples, sourceRate, startTrim,
-                             expectedSourceFrames, kStemSampleRate, targetFrames);
+        return resampleTrack(samples, sourceRate, 0, sourceFrames,
+                             kStemSampleRate, targetFrames);
     };
 
     auto decoded = std::make_shared<DecodedChunk>();
