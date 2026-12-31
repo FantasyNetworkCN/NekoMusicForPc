@@ -2134,8 +2134,7 @@ void MainWindow::playAllMusic(const QList<MusicInfo> &songs, int startIndex)
                 continue;
             if (song.id == clicked.id)
                 roomStart = ids.size();
-            if (!ids.contains(song.id))
-                ids.append(song.id);
+            ids.append(song.id);
         }
         if (ids.isEmpty()) {
             Toast::show(this, QStringLiteral("一起听只支持在线歌曲"), Toast::Info);

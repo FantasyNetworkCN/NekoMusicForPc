@@ -47,7 +47,7 @@ public:
     void playTrack(int musicId);
     void playTracks(const QList<int> &musicIds, int startIndex);
     void addTrack(int musicId);
-    void addTracks(const QList<int> &musicIds);
+    int addTracks(const QList<int> &musicIds);
     void queueAsNext(int musicId);
     void togglePlayPause();
     void resume();

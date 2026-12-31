@@ -133,14 +133,12 @@ bool addManyToTogetherQueue(const QList<MusicInfo> &songs, int *addedCount)
         return false;
     QList<int> ids;
     for (const MusicInfo &song : songs) {
-        if (song.id > 0 && !song.isLocalFile() && !ids.contains(song.id))
+        if (song.id > 0 && !song.isLocalFile())
             ids.append(song.id);
-        if (ids.size() >= 200)
-            break;
     }
-    room.addTracks(ids);
+    const int submitted = room.addTracks(ids);
     if (addedCount)
-        *addedCount = ids.size();
+        *addedCount = submitted;
     return true;
 }
 

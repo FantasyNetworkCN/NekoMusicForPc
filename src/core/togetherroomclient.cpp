@@ -6,11 +6,16 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSet>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QUuid>
 #include <QWebSocket>
 #include <algorithm>
+
+namespace {
+constexpr int kMaxRoomPlaylistItems = 65535;
+}
 
 TogetherRoomClient::TogetherRoomClient(QObject *parent)
     : QObject(parent)
@@ -164,19 +169,22 @@ void TogetherRoomClient::playTrack(int musicId)
 
 void TogetherRoomClient::playTracks(const QList<int> &musicIds, int startIndex)
 {
-    QList<int> ids;
+    QSet<int> seen;
+    QJsonArray trackIds;
+    int boundedStart = 0;
+    const int selectedId = musicIds.isEmpty() ? 0 : musicIds.at(qBound(0, startIndex, int(musicIds.size()) - 1));
     for (int id : musicIds) {
-        if (id > 0 && !ids.contains(id))
-            ids.append(id);
-        if (ids.size() >= 200)
+        if (id <= 0 || seen.contains(id))
+            continue;
+        if (id == selectedId)
+            boundedStart = trackIds.size();
+        seen.insert(id);
+        trackIds.append(id);
+        if (trackIds.size() >= kMaxRoomPlaylistItems)
             break;
     }
-    if (ids.isEmpty())
+    if (trackIds.isEmpty())
         return;
-    const int boundedStart = qBound(0, startIndex, ids.size() - 1);
-    QJsonArray trackIds;
-    for (int id : ids)
-        trackIds.append(id);
     sendControl(QStringLiteral("playlist.playList"), [trackIds, boundedStart](QJsonObject &body) {
         body.insert(QStringLiteral("trackIds"), trackIds);
         body.insert(QStringLiteral("startIndex"), boundedStart);
@@ -192,17 +200,28 @@ void TogetherRoomClient::addTrack(int musicId)
     });
 }
 
-void TogetherRoomClient::addTracks(const QList<int> &musicIds)
+int TogetherRoomClient::addTracks(const QList<int> &musicIds)
 {
-    QList<int> ids;
-    for (int id : musicIds) {
-        if (id > 0 && !ids.contains(id))
-            ids.append(id);
-        if (ids.size() >= 200)
-            break;
+    const QVariantList items = playlist().value(QStringLiteral("items")).toList();
+    QSet<int> seen;
+    for (const QVariant &item : items) {
+        seen.insert(item.toMap().value(QStringLiteral("track")).toMap().value(QStringLiteral("id")).toInt());
     }
-    for (int id : ids)
-        addTrack(id);
+    QJsonArray trackIds;
+    for (int id : musicIds) {
+        if (items.size() + trackIds.size() >= kMaxRoomPlaylistItems)
+            break;
+        if (id > 0 && !seen.contains(id)) {
+            seen.insert(id);
+            trackIds.append(id);
+        }
+    }
+    if (!trackIds.isEmpty()) {
+        sendControl(QStringLiteral("playlist.addTracks"), [trackIds](QJsonObject &body) {
+            body.insert(QStringLiteral("trackIds"), trackIds);
+        });
+    }
+    return trackIds.size();
 }
 
 void TogetherRoomClient::queueAsNext(int musicId)
@@ -336,14 +355,18 @@ void TogetherRoomClient::reconnectSocket()
 {
     if (!isActive() || m_closing)
         return;
-    m_api->issueTogetherTicket(m_roomToken, [this](bool ok, const QString &message,
-                                                   const QString &ticket) {
+    // 重启或长时间断线后成员席位可能已释放，重新加入以取得新票据。
+    const QString token = m_roomToken;
+    m_api->joinTogetherRoom(token, [this, token](bool ok, const QString &message,
+                                                const ApiClient::TogetherJoinResult &joined) {
+        if (m_closing || token != m_roomToken)
+            return;
         if (!ok) {
             emit errorOccurred(message.isEmpty() ? QStringLiteral("一起听重连失败") : message);
             m_reconnectTimer->start();
             return;
         }
-        connectSocket(ticket);
+        connectSocket(joined.ticket);
     });
 }
 
