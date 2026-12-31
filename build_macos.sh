@@ -232,25 +232,26 @@ if [[ -d "$SQL_DRIVER_DIR" ]]; then
 fi
 
 echo ""
-echo "Preferring macOS AVFoundation multimedia backend..."
-MULTIMEDIA_PLUGIN_DIR="$APP_DIR/Contents/PlugIns/multimedia"
+# 在线流和无扩展名缓存依赖 Qt 默认的 FFmpeg 后端，保留原生插件供手动切换。
+FFMPEG_PLUGIN="$APP_DIR/Contents/PlugIns/multimedia/libffmpegmediaplugin.dylib"
 FRAMEWORKS_DIR="$APP_DIR/Contents/Frameworks"
-if [[ -d "$MULTIMEDIA_PLUGIN_DIR" ]]; then
-    if [[ -f "$MULTIMEDIA_PLUGIN_DIR/libffmpegmediaplugin.dylib" ]]; then
-        rm -f "$MULTIMEDIA_PLUGIN_DIR/libffmpegmediaplugin.dylib"
-        rm -f "$MULTIMEDIA_PLUGIN_DIR/._libffmpegmediaplugin.dylib"
-        echo "  Removed libffmpegmediaplugin.dylib"
+IFS=';' read -r -a media_archs <<< "$OSX_ARCHITECTURES"
+check_media_binary() {
+    if [[ ! -f "$1" ]] || ! lipo "$1" -verify_arch "${media_archs[@]}"; then
+        echo "错误：缺少媒体组件或目标架构不完整（${OSX_ARCHITECTURES}）：$1" >&2
+        exit 1
     fi
-fi
-if [[ -d "$FRAMEWORKS_DIR" ]]; then
-    for dylib in libavformat.61.dylib libavcodec.61.dylib libswresample.5.dylib libswscale.8.dylib libavutil.59.dylib; do
-        if [[ -f "$FRAMEWORKS_DIR/$dylib" ]]; then
-            rm -f "$FRAMEWORKS_DIR/$dylib"
-            rm -f "$FRAMEWORKS_DIR/._$dylib"
-            echo "  Removed $dylib"
-        fi
-    done
-fi
+}
+check_media_binary "$FFMPEG_PLUGIN"
+# 按实际链接名称检查，避免写死 FFmpeg 版本号。
+media_links="$(otool -arch all -L "$FFMPEG_PLUGIN")"
+while read -r dependency _; do
+    case "$dependency" in
+        @rpath/libav*.dylib|@rpath/libsw*.dylib)
+            check_media_binary "$FRAMEWORKS_DIR/${dependency##*/}"
+            ;;
+    esac
+done <<< "$media_links"
 
 echo ""
 echo "Fixing bundled framework rpaths..."
