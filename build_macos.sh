@@ -238,7 +238,7 @@ FRAMEWORKS_DIR="$APP_DIR/Contents/Frameworks"
 IFS=';' read -r -a media_archs <<< "$OSX_ARCHITECTURES"
 check_media_binary() {
     if [[ ! -f "$1" ]] || ! lipo "$1" -verify_arch "${media_archs[@]}"; then
-        echo "错误：缺少媒体组件或目标架构不完整（$OSX_ARCHITECTURES）：$1" >&2
+        echo "错误：缺少媒体组件或目标架构不完整（${OSX_ARCHITECTURES}）：$1" >&2
         exit 1
     fi
 }
