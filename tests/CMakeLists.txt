@@ -1,5 +1,15 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
+if(WIN32)
+    add_executable(NekoMusicWindowsFrameTest
+        windows_frame.cpp "${PROJECT_SOURCE_DIR}/src/ui/windowsframe.cpp")
+    target_include_directories(NekoMusicWindowsFrameTest PRIVATE "${PROJECT_SOURCE_DIR}/src")
+    target_link_libraries(NekoMusicWindowsFrameTest PRIVATE Qt6::Widgets dwmapi shell32 user32)
+    add_test(NAME windows-frame COMMAND NekoMusicWindowsFrameTest)
+    add_test(NAME windows-frame-scaled COMMAND NekoMusicWindowsFrameTest 1.5)
+    set_tests_properties(windows-frame windows-frame-scaled PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 20)
+endif()
+
 if(TARGET neko-glass-shaders)
     add_executable(NekoMusicVulkanGlassTest
         liquidglass_vulkan.cpp "${PROJECT_SOURCE_DIR}/src/ui/liquidglassvulkan.cpp")

@@ -381,6 +381,7 @@ set(HEADERS
 )
 
 if(NEKO_TARGET_WINDOWS)
+    list(APPEND SOURCES src/ui/windowsframe.cpp)
     list(APPEND SOURCES src/core/systemmediacontroller_win.cpp)
     list(APPEND SOURCES src/core/defaultmusicappchecker_win.cpp)
     list(APPEND SOURCES src/core/globalshortcutcontroller_win.cpp)
@@ -515,6 +516,7 @@ if(APPLE)
     )
 endif()
 if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE dwmapi shell32)
     # MSVC 用 Shlwapi.lib；MinGW 交叉编译用 libshlwapi.a（小写 -lshlwapi）
     # user32 提供全局快捷键所需的 RegisterHotKey/UnregisterHotKey
     if(MINGW)

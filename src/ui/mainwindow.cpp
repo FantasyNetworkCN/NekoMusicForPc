@@ -7,6 +7,9 @@
 
 #include "mainwindow.h"
 #include "ui/titlebar.h"
+#ifdef Q_OS_WIN
+#include "ui/windowsframe.h"
+#endif
 #include "ui/sidebar.h"
 #include "ui/homepage.h"
 #include "ui/settingspage.h"
@@ -243,6 +246,7 @@ private:
     MainWindow *m_main = nullptr;
 };
 
+#ifndef Q_OS_WIN
 constexpr int kFramelessResizeMargin = 8;
 
 Qt::Edges framelessResizeEdgesAt(const QWidget *win, const QPoint &globalPos)
@@ -278,6 +282,7 @@ Qt::CursorShape cursorForResizeEdges(Qt::Edges edges)
         return Qt::SizeVerCursor;
     return Qt::ArrowCursor;
 }
+#endif
 
 } // namespace
 #include <QPointer>
@@ -368,7 +373,12 @@ QString buildShareClipboardText(const MusicInfo &m)
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
+#ifdef Q_OS_WIN
+    // 让 Windows 管理移动、贴靠、最大化和还原，保留自绘的客户区。
+    setWindowFlags(WindowsFrame::flags);
+#else
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
+#endif
     setAttribute(Qt::WA_TranslucentBackground, false);
     setAutoFillBackground(false);
 
@@ -1752,6 +1762,9 @@ void MainWindow::loadStyleSheet()
 
 void MainWindow::applyTheme()
 {
+#ifdef Q_OS_WIN
+    WindowsFrame::updateTheme(*this, Theme::ThemeManager::instance().isDarkMode());
+#endif
     const QString style = Theme::ThemeManager::instance().currentStyleSheet();
     /* 挂在 QApplication 上：QComboBox 下拉、部分弹出层不是 MainWindow 子控件，
      * 仅 setStyleSheet(this) 时 Windows/Fusion 下会丢失样式。 */
@@ -3405,8 +3418,24 @@ void MainWindow::closeEvent(QCloseEvent *event)
     event->ignore();
 }
 
+#ifdef Q_OS_WIN
+bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+{
+    if (eventType == "windows_generic_MSG"
+        && WindowsFrame::handleMessage(*this, m_titleBar,
+                                       m_titleBar ? m_titleBar->maximizeButton() : nullptr,
+                                       message, result))
+        return true;
+    return QMainWindow::nativeEvent(eventType, message, result);
+}
+#endif
+
 bool MainWindow::event(QEvent *event)
 {
+#ifdef Q_OS_WIN
+    if (event->type() == QEvent::Show)
+        WindowsFrame::initialize(*this, Theme::ThemeManager::instance().isDarkMode());
+#endif
     if (event->type() == QEvent::FileOpen) {
         auto *e = static_cast<QFileOpenEvent *>(event);
         const QUrl url = e->url();
@@ -3443,6 +3472,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
+#ifndef Q_OS_WIN
     if (!isMaximized() && windowHandle()) {
         QWidget *w = qobject_cast<QWidget *>(watched);
         if (w && w->window() == this) {
@@ -3483,6 +3513,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             }
         }
     }
+#endif
     return QMainWindow::eventFilter(watched, event);
 }
 

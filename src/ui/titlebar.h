@@ -27,6 +27,7 @@ public:
     ~TitleBar() override;
     void retranslate();
     QPoint avatarPos() const;
+    QPushButton *maximizeButton() const { return m_maximizeBtn; }
     /** 站内消息未读数：0 隐藏红点，>99 显示 99+ */
     void setUnreadCount(int unread);
     void setBackEnabled(bool enabled);
@@ -47,6 +48,7 @@ protected:
 
 private:
     void setupUi();
+    void updateMaximizeButton();
     void updateAvatar();
     void updateVipPill();
     void elideNickname();
@@ -71,5 +73,6 @@ private:
     QPushButton *m_notifyBtn = nullptr;
     QLabel *m_notifyBadge = nullptr;
     QPushButton *m_settingsBtn = nullptr;
+    QPushButton *m_maximizeBtn = nullptr;
     int m_unreadCount = 0;
 };

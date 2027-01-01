@@ -97,7 +97,7 @@ TitleBar::TitleBar(QWidget *parent) : QWidget(parent)
                 m_notifyBtn->setIcon(Icons::iconNamed("Bell", 18, iconNormal(), iconActive()));
                 m_settingsBtn->setIcon(Icons::iconNamed("Settings", 18, iconNormal(), iconActive()));
                 findChild<QPushButton *>("tbMinBtn")->setIcon(Icons::iconNamed("WindowMinimize", 20, iconNormal(), iconActive()));
-                findChild<QPushButton *>("tbMaxBtn")->setIcon(Icons::iconNamed("WindowMaximize", 20, iconNormal(), iconActive()));
+                updateMaximizeButton();
                 findChild<QPushButton *>("tbCloseBtn")->setIcon(Icons::iconNamed("WindowClose", 20, closeNormal(), closeActive()));
             });
 }
@@ -114,6 +114,8 @@ TitleBar::~TitleBar()
 
 bool TitleBar::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event->type() == QEvent::WindowStateChange && watched == window())
+        updateMaximizeButton();
     // 只处理 TitleBar 及其子控件的事件
     auto *w = qobject_cast<QWidget *>(watched);
     if (!w || !isAncestorOf(w)) {
@@ -337,7 +339,6 @@ void TitleBar::setupUi()
 
     // 窗口控制（圆形彩色按钮）
     const QColor kMinHover = QColor(22, 119, 184);
-    const QColor kMaxHover = QColor(64, 197, 241);
     const QColor kCloseHover = QColor(232, 93, 117); // 红色
 
     auto *minBtn = new QPushButton(this);
@@ -350,11 +351,11 @@ void TitleBar::setupUi()
     lay->addWidget(minBtn, 0, Qt::AlignVCenter);
 
     auto *maxBtn = new QPushButton(this);
+    m_maximizeBtn = maxBtn;
     maxBtn->setObjectName("tbMaxBtn");
     maxBtn->setFixedSize(32, 32);
-    maxBtn->setIcon(Icons::iconNamed("WindowMaximize", 20, iconNormal(), kMaxHover));
+    updateMaximizeButton();
     maxBtn->setCursor(Qt::PointingHandCursor);
-    maxBtn->setToolTip(QStringLiteral("最大化"));
     connect(maxBtn, &QPushButton::clicked, this, [this]() {
         if (window()) window()->isMaximized() ? window()->showNormal() : window()->showMaximized();
     });
@@ -370,8 +371,19 @@ void TitleBar::setupUi()
     lay->addWidget(closeBtn, 0, Qt::AlignVCenter);
 }
 
+void TitleBar::updateMaximizeButton()
+{
+    const bool maximized = window()->isMaximized();
+    m_maximizeBtn->setIcon(Icons::iconNamed(maximized ? "WindowRestore" : "WindowMaximize",
+                                            20, iconNormal(), QColor(64, 197, 241)));
+    const QString text = I18n::instance().tr(maximized ? "windowRestore" : "windowMaximize");
+    m_maximizeBtn->setToolTip(text);
+    m_maximizeBtn->setAccessibleName(text);
+}
+
 void TitleBar::retranslate()
 {
+    updateMaximizeButton();
     auto *search = findChild<QLineEdit *>("tbSearchInner");
     if (search) search->setPlaceholderText(I18n::instance().tr("searchPlaceholder"));
 

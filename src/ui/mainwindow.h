@@ -79,6 +79,9 @@ public:
     QPixmap shellBackdropCachePixmap() const { return m_shellBackdropCache; }
 
 protected:
+#ifdef Q_OS_WIN
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+#endif
     void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     bool event(QEvent *event) override;

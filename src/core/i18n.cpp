@@ -218,6 +218,8 @@ static QMap<QString, QString> zhCN()
     m["playModeOff"] = QStringLiteral("不循环");
     m["minimize"] = QStringLiteral("最小化");
     m["maximize"] = QStringLiteral("全屏");
+    m["windowMaximize"] = QStringLiteral("最大化");
+    m["windowRestore"] = QStringLiteral("还原");
     m["closeWindow"] = QStringLiteral("关闭窗口");
     m["duration"] = QStringLiteral("时长");
     m["title"] = QStringLiteral("标题");
@@ -1568,6 +1570,8 @@ static QMap<QString, QString> enUS()
     m["playModeOff"] = "No Loop";
     m["minimize"] = "Minimize";
     m["maximize"] = "Maximize";
+    m["windowMaximize"] = "Maximize";
+    m["windowRestore"] = "Restore";
     m["closeWindow"] = "Close Window";
     m["duration"] = "Duration";
     m["title"] = "Title";
