@@ -64,6 +64,7 @@ void MusicUrlResolver::resolve(const QUrl &apiUrl, QObject *context, Callback cb
     }
 
     QNetworkRequest req(apiUrl);
+    req.setTransferTimeout(12000);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);

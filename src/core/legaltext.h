@@ -36,9 +36,6 @@ void initialize();
 /** 异步从后端刷新法律文档并写入本地缓存；回调在主线程执行。 */
 void refresh(std::function<void(bool ok, const QString &message)> cb = nullptr, QObject *parent = nullptr);
 
-/** 同步刷新（用于首次启动同意前加载）；超时或失败返回 false。 */
-bool refreshBlocking(int timeoutMs = 8000);
-
 /** 当前语言译文；未加载时返回空文档（isValid() == false）。 */
 LegalDocument userAgreement();
 LegalDocument privacyPolicy();

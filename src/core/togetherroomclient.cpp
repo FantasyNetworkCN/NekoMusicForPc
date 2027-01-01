@@ -50,6 +50,56 @@ QVariantMap TogetherRoomClient::playlist() const
     return m_room.value(QStringLiteral("playlist")).toMap();
 }
 
+QVariantList TogetherRoomClient::playlistItems() const
+{
+    return playlist().value(QStringLiteral("items")).toList();
+}
+
+int TogetherRoomClient::currentItemIndex() const
+{
+    const auto id = currentEntryId();
+    if (id.isEmpty())
+        return -1;
+    const auto items = playlistItems();
+    const auto matches = [&](int index) {
+        return items.at(index).toMap().value(QStringLiteral("entryId")).toString() == id;
+    };
+    // 进度校正、系统媒体和 Discord 共用定位结果，列表变化后先校验再复用。
+    if (m_lastItemIndex >= 0 && m_lastItemIndex < items.size() && matches(m_lastItemIndex))
+        return m_lastItemIndex;
+    m_lastItemIndex = -1;
+    for (int i = 0; i < items.size(); ++i) {
+        if (matches(i)) {
+            m_lastItemIndex = i;
+            break;
+        }
+    }
+    return m_lastItemIndex;
+}
+
+QVariantMap TogetherRoomClient::currentItem() const
+{
+    return playlistItems().value(currentItemIndex()).toMap();
+}
+
+MusicInfo TogetherRoomClient::musicInfoFromItem(const QVariantMap &item)
+{
+    const QVariantMap track = item.value(QStringLiteral("track")).toMap();
+    MusicInfo info;
+    info.id = track.value(QStringLiteral("id")).toInt();
+    info.title = track.value(QStringLiteral("title")).toString();
+    info.artist = track.value(QStringLiteral("artist")).toString();
+    info.album = track.value(QStringLiteral("album")).toString();
+    info.duration = track.value(QStringLiteral("duration")).toInt();
+    info.maxQuality = track.value(QStringLiteral("maxQuality")).toString();
+    if (info.id > 0) {
+        info.coverUrl = QString::fromUtf8("%1/api/music/cover/%2")
+                            .arg(QString::fromUtf8(Theme::kApiBase))
+                            .arg(info.id);
+    }
+    return info;
+}
+
 QVariantMap TogetherRoomClient::playback() const
 {
     return m_room.value(QStringLiteral("playback")).toMap();

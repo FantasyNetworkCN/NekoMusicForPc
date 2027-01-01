@@ -68,24 +68,35 @@ protected:
             return QObject::eventFilter(watched, event);
 
         const int baseStep = qMax(24, bar->singleStep() * QApplication::wheelScrollLines());
-        const int distance = pixelDelta.isNull() ? rawDelta * baseStep / 120 : rawDelta;
-
         QPointer<QPropertyAnimation> animationPtr = m_animations.value(bar);
         auto *animation = animationPtr.data();
+        // 触控板已带系统惯性，逐像素跟手移动，避免每个事件都重启缓动。
+        if (!pixelDelta.isNull()) {
+            if (animation)
+                animation->stop();
+            bar->setValue(bar->value() - rawDelta);
+            return true;
+        }
+        const int distance = rawDelta * baseStep / 120;
         // 仅当上一段动画仍在运行时才基于其记录目标累加：动画已结束或滚动条被
         // 外部复位（切换列表/刷新内容后 value 跳回顶部等）时，旧目标已与当前
         // 位置脱节，必须从当前值重新起算，否则第一下滚动会从旧目标起跳爆冲。
         const bool running = animation && animation->state() == QAbstractAnimation::Running;
         const int recorded = m_targets.value(bar, bar->value());
-        const int start = (running && qAbs(recorded - bar->value()) <= 4 * baseStep)
+        const int start = (running && qint64(recorded - bar->value()) * distance < 0
+                           && qAbs(recorded - bar->value()) <= 4 * baseStep)
                               ? recorded
                               : bar->value();
         const int target = qBound(bar->minimum(), start - distance, bar->maximum());
-        if (target == bar->value())
+        if (target == bar->value()) {
+            if (animation)
+                animation->stop();
             return true;
+        }
 
         if (!animation) {
-            animation = new QPropertyAnimation(bar, "value", this);
+            animation = new QPropertyAnimation(bar, "value", bar);
+            connect(bar, &QScrollBar::sliderPressed, animation, &QPropertyAnimation::stop);
             animation->setEasingCurve(QEasingCurve::OutCubic);
             m_animations.insert(bar, animation);
             connect(bar, &QObject::destroyed, this, [this, bar]() {

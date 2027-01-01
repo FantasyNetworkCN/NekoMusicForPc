@@ -10,15 +10,16 @@
 #include <QNetworkRequest>
 #include <QTemporaryFile>
 #include <QThread>
+#include <QTimer>
 
 namespace {
 
 constexpr int kReadTimeoutMs = 20000;
-constexpr int kSizeWaitMs = 4000;
 constexpr int kThreadStopWaitMs = 3000;
 /** 首次读取前先攒这么多数据（约 8–16 秒 standard 音频），吸收开播瞬间的网络抖动。 */
 constexpr qint64 kPrebufferBytes = 256 * 1024;
-/** 预缓冲最多等这么久，避免慢网络把打开过程拖死。 */
+/** 慢速网络至少等到有足够的头部数据再探测，避免只有几字节就同步打开。 */
+constexpr qint64 kMinProbeBytes = 32 * 1024;
 constexpr int kPrebufferWaitMs = 1500;
 /** 一次读取等了这么久还没数据，就记一条"供给不足"。 */
 constexpr int kStarvationLogMs = 200;
@@ -47,13 +48,15 @@ HttpMediaDevice::HttpMediaDevice(const QUrl &url, QObject *parent)
     : QIODevice(parent)
     , m_url(url)
 {
-    m_nam.setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+    m_nam = new NekoNetworkAccessManager;
+    m_nam->setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
 
     // 网络 I/O 必须脱离 GUI 线程：GUI 线程在 FFmpeg 打开媒体源时会同步阻塞，
     // 若 readyRead 投递到 GUI 线程，解复用线程将永远等不到数据（详见头文件）。
     m_netThread.setObjectName(QStringLiteral("neko-http-media"));
     m_netThread.start();
-    m_nam.moveToThread(&m_netThread);
+    m_nam->moveToThread(&m_netThread);
+    connect(&m_netThread, &QThread::finished, m_nam, &QObject::deleteLater);
 
     // 线程真正退出后再释放临时文件：退出前它可能还在 readyRead 里写文件。
     // 用队列连接回到本对象所在线程（GUI），不阻塞任何调用点。
@@ -69,9 +72,7 @@ HttpMediaDevice::~HttpMediaDevice()
 {
     // 析构只发生在 PlayerEngine/播放器销毁时（此时后端线程已 join），
     // 因此这里等待网络线程退出是可以接受的；运行期一律走 shutdown()。
-    m_shutdown = true;
-    abort();
-    m_netThread.quit();
+    shutdown();
     if (m_netThread.isRunning() && !m_netThread.wait(kThreadStopWaitMs)) {
         // terminate() 会在任意位置打断线程，可能留下被持有的 Qt 内部锁；
         // 只有确实卡死时才用，并务必在日志里留痕。
@@ -92,7 +93,12 @@ void HttpMediaDevice::shutdown()
 
     QElapsedTimer timer;
     timer.start();
-    abort();
+    {
+        QMutexLocker locker(&m_mutex);
+        m_finished = true;
+        m_cond.wakeAll();
+    }
+    // 让网络线程销毁管理器和仍在进行的请求，界面线程不触碰 reply。
     m_netThread.quit();
     // 不在 GUI 线程上 wait()：切歌时每次都要退役旧设备，等满 3 秒就等于卡死。
     // 线程真正退出后会经由 m_netThread.finished 回到 GUI 线程清理临时文件（见构造函数）。
@@ -100,50 +106,9 @@ void HttpMediaDevice::shutdown()
                              .arg(AppLog::msText(timer.elapsed()), AppLog::safeUrl(m_url));
 }
 
-QNetworkReply *HttpMediaDevice::peekReply()
-{
-    QMutexLocker locker(&m_replyMutex);
-    return m_reply;
-}
-
-QNetworkReply *HttpMediaDevice::takeReply()
-{
-    QMutexLocker locker(&m_replyMutex);
-    QNetworkReply *reply = m_reply;
-    m_reply = nullptr;
-    return reply;
-}
-
-void HttpMediaDevice::disposeReply(QNetworkReply *reply, bool blocking)
-{
-    if (!reply)
-        return;
-
-    const auto teardown = [reply]() {
-        reply->disconnect();
-        reply->abort();
-        reply->deleteLater();
-    };
-
-    // QNetworkReply 不是线程安全的：一定要在它自己的线程上收尾。
-    if (QThread::currentThread() == reply->thread()) {
-        teardown();
-        return;
-    }
-    if (!m_netThread.isRunning())
-        return;
-    if (blocking && isGuiThread()) {
-        // 理论上不会走到这里（调用点已按线程区分），留一条断言式日志防止回归。
-        qWarning().noquote() << QStringLiteral("[Stream] 试图在 GUI 线程阻塞等待网络线程，已降级为异步");
-        blocking = false;
-    }
-    QMetaObject::invokeMethod(reply, teardown,
-                              blocking ? Qt::BlockingQueuedConnection : Qt::QueuedConnection);
-}
-
 void HttpMediaDevice::start()
 {
-    if (peekReply())
+    if (m_shutdown || m_started.isValid())
         return;
 
     m_started.start();
@@ -157,20 +122,21 @@ void HttpMediaDevice::start()
     }
 
     QNetworkRequest req(m_url);
+    req.setTransferTimeout(kReadTimeoutMs);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
 
     // 在工作线程上发起请求：QNetworkReply 归属该线程，其信号也就在该线程触发，
     // 不再依赖可能被 FFmpeg 阻塞的 GUI 事件循环。DirectConnection 保证回调
     // 直接在工作线程执行（回调内部由 m_mutex 保护）。
-    QMetaObject::invokeMethod(&m_nam, [this, req]() {
-        QNetworkReply *reply = m_nam.get(req);
-        if (!reply)
+    QMetaObject::invokeMethod(m_nam, [this, req]() {
+        QNetworkReply *reply = m_nam->get(req);
+        if (!reply) {
+            failFromAnyThread(QStringLiteral("无法发起音频流请求"));
             return;
-        {
-            QMutexLocker locker(&m_replyMutex);
-            m_reply = reply;
         }
+        m_reply = reply;
+        QTimer::singleShot(kPrebufferWaitMs, Qt::PreciseTimer, reply, [this]() { notifyBufferReady(); });
         connect(reply, &QNetworkReply::readyRead, this, &HttpMediaDevice::onReadyRead,
                 Qt::DirectConnection);
         connect(reply, &QNetworkReply::finished, this, &HttpMediaDevice::onReplyFinished,
@@ -188,40 +154,10 @@ void HttpMediaDevice::start()
     }, Qt::QueuedConnection);
 }
 
-void HttpMediaDevice::abort()
-{
-    QElapsedTimer timer;
-    timer.start();
-
-    QNetworkReply *reply = takeReply();
-
-    {
-        QMutexLocker locker(&m_mutex);
-        m_finished = true;
-        m_cond.wakeAll();
-    }
-
-    // GUI 线程绝不能在这里阻塞等待网络线程收尾：WER 里那种 Cross-thread 挂起
-    // 就是主线程等一个不回到事件循环的线程造成的。非 GUI 线程保留阻塞语义，
-    // 以便调用点之后可以确定请求已经收尾。
-    disposeReply(reply, !isGuiThread());
-
-    const qint64 cost = timer.elapsed();
-    if (cost >= 100)
-        qWarning().noquote() << QStringLiteral("[Stream] abort 耗时 %1（%2）")
-                                    .arg(AppLog::msText(cost), AppLog::safeUrl(m_url));
-}
-
 qint64 HttpMediaDevice::size() const
 {
     QMutexLocker locker(&m_mutex);
-    // 解复用线程等响应头到达再回答，避免 FFmpeg 认为长度未知而算错时长；
-    // GUI 线程绝不能阻塞，否则又会与媒体打开互相等待。
-    if (m_total < 0 && QThread::currentThread() != thread() && !isGuiThread()) {
-        const int loops = kSizeWaitMs / 100;
-        for (int i = 0; i < loops && m_total < 0 && !m_finished && !m_failed; ++i)
-            m_cond.wait(&m_mutex, 100);
-    }
+    // 挂载时已有首包。分块响应没有长度，继续等待也无法补出响应头。
     return m_total;
 }
 
@@ -294,21 +230,8 @@ qint64 HttpMediaDevice::readData(char *data, qint64 maxlen)
 
     QMutexLocker locker(&m_mutex);
 
-    // 首次读取前先攒一点数据再放行。原来是拿到首包就开始喂解码器，
-    // 网络只要抖一下，解码队列立刻见底 —— 表现就是开播后频繁"轻微断音"。
-    if (!m_prebuffered) {
-        QElapsedTimer prebufferTimer;
-        prebufferTimer.start();
-        while (!m_failed && !m_finished && m_downloaded < kPrebufferBytes
-               && prebufferTimer.elapsed() < kPrebufferWaitMs) {
-            m_cond.wait(&m_mutex, 50);
-        }
-        m_prebuffered = true;
-        qInfo().noquote() << QStringLiteral("[Stream] 预缓冲 %1KB / 等待%2（%3）")
-                                 .arg(m_downloaded / 1024)
-                                 .arg(AppLog::msText(prebufferTimer.elapsed()),
-                                      AppLog::safeUrl(m_url));
-    }
+    if (isGuiThread() && m_position >= m_downloaded)
+        return 0;
 
     QElapsedTimer waitTimer;
     waitTimer.start();
@@ -346,11 +269,24 @@ qint64 HttpMediaDevice::readData(char *data, qint64 maxlen)
     return read;
 }
 
+void HttpMediaDevice::notifyBufferReady()
+{
+    QMutexLocker locker(&m_mutex);
+    if (m_prebuffered || m_failed || !m_downloaded)
+        return;
+    if (!m_finished && (m_downloaded < kMinProbeBytes
+                        || (m_downloaded < kPrebufferBytes && m_started.elapsed() < kPrebufferWaitMs)))
+        return;
+    m_prebuffered = true;
+    locker.unlock();
+    emit bufferReady();
+}
+
 void HttpMediaDevice::onReadyRead()
 {
     // 运行在工作线程（DirectConnection）：即使 GUI 线程正被 FFmpeg 阻塞，
     // 这里依旧能把数据写进缓冲并唤醒解复用线程。
-    QNetworkReply *reply = peekReply();
+    QNetworkReply *reply = m_reply;
     if (!reply)
         return;
 
@@ -366,11 +302,14 @@ void HttpMediaDevice::onReadyRead()
     const QString error = appendChunk(reply->readAll());
     if (!error.isEmpty())
         failFromAnyThread(error);
+    else
+        notifyBufferReady();
 }
 
 void HttpMediaDevice::onReplyFinished()
 {
-    QNetworkReply *reply = takeReply();
+    QNetworkReply *reply = m_reply;
+    m_reply = nullptr;
     if (!reply)
         return;
 
@@ -388,11 +327,18 @@ void HttpMediaDevice::onReplyFinished()
         QMutexLocker locker(&m_mutex);
         m_finished = true;
         m_cond.wakeAll();
+        if (m_total < 0)
+            m_total = m_downloaded;
+        const bool empty = m_downloaded == 0;
+        locker.unlock();
+        if (empty)
+            failFromAnyThread(QStringLiteral("音频流为空"));
+        else
+            notifyBufferReady();
         return;
     }
 
-    if (error != QNetworkReply::OperationCanceledError)
-        failFromAnyThread(QStringLiteral("音频流请求失败: %1").arg(errorText));
+    failFromAnyThread(QStringLiteral("音频流请求失败：%1").arg(errorText));
 }
 
 void HttpMediaDevice::fail(const QString &error)
@@ -409,7 +355,7 @@ void HttpMediaDevice::fail(const QString &error)
         m_cond.wakeAll();
     }
 
-    disposeReply(takeReply(), false);
+    shutdown();
 
     if (!m_errorEmitted) {
         m_errorEmitted = true;

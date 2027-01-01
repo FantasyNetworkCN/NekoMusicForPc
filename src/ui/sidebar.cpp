@@ -303,7 +303,15 @@ void Sidebar::setupUi()
     });
     m_importQishuiBtn->hide();
 
-    auto *importButton = new QPushButton(I18n::instance().tr("importPlaylist"), container);
+    auto *importButton = new QPushButton(container);
+    // 菜单按钮的原生指示器会偏移文字，单独布局让两行歌单操作对齐。
+    auto *importLayout = new QHBoxLayout(importButton);
+    importLayout->setContentsMargins(13, 0, 30, 0);
+    auto *importLabel = new QLabel(I18n::instance().tr("importPlaylist"), importButton);
+    importLabel->setObjectName("sbImportLabel");
+    importLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+    importLayout->addWidget(importLabel);
+    importButton->setAccessibleName(importLabel->text());
     importButton->setObjectName("sbImportPlaylist");
     importButton->setFixedHeight(36);
     importButton->setCursor(Qt::PointingHandCursor);
@@ -769,8 +777,10 @@ void Sidebar::retranslate()
 {
     if (auto *label = findChild<QLabel *>("sbLibraryLabel"))
         label->setText(I18n::instance().tr("musicLibrary"));
-    if (auto *button = findChild<QPushButton *>("sbImportPlaylist"))
-        button->setText(I18n::instance().tr("importPlaylist"));
+    if (auto *label = findChild<QLabel *>("sbImportLabel")) {
+        label->setText(I18n::instance().tr("importPlaylist"));
+        label->parentWidget()->setAccessibleName(label->text());
+    }
     if (auto *button = m_navBtns.value("settings"))
         button->setText(I18n::instance().tr("settings"));
     auto *homeBtn = m_navBtns.value("home");

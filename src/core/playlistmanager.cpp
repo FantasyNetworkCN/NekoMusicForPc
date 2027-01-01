@@ -153,18 +153,37 @@ bool PlaylistManager::playNext(const MusicInfo& music) {
 }
 
 void PlaylistManager::removeFromPlaylist(int localId) {
-    int index = findIndexByLocalId(localId);
-    if (index >= 0) {
-        if (musicKeyOf(m_playlist.at(index)) == m_forcedNextKey)
-            m_forcedNextKey.clear();
-        m_playlist.removeAt(index);
-        if (m_currentIndex >= m_playlist.size()) {
-            m_currentIndex = m_playlist.isEmpty() ? -1 : m_playlist.size() - 1;
+    removeTracks({localId});
+}
+
+int PlaylistManager::removeTracks(const QSet<int> &ids) {
+    if (ids.isEmpty())
+        return 0;
+
+    // 一次筛选保留顺序，移除当前歌曲时优先定位到后面第一首。
+    QList<MusicInfo> kept;
+    kept.reserve(m_playlist.size());
+    int index = m_currentIndex;
+    for (int i = 0; i < m_playlist.size(); ++i) {
+        const auto &song = m_playlist.at(i);
+        if (!ids.contains(song.id)) {
+            kept.append(song);
+            continue;
         }
-        // Rebuild queue in DB
-        save();
-        emit playlistChanged();
+        if (i < m_currentIndex)
+            --index;
+        if (!m_forcedNextKey.isEmpty() && musicKeyOf(song) == m_forcedNextKey)
+            m_forcedNextKey.clear();
     }
+    const int removed = m_playlist.size() - kept.size();
+    if (!removed)
+        return 0;
+    m_playlist.swap(kept);
+    m_currentIndex = qMin(index, int(m_playlist.size()) - 1);
+    PlaylistDatabase::instance().setQueueMusic(m_playlist, m_currentIndex);
+    syncShufflePool();
+    emit playlistChanged();
+    return removed;
 }
 
 void PlaylistManager::clearPlaylist() {
@@ -182,9 +201,10 @@ void PlaylistManager::setPlayable(int musicId, bool playable)
     if (musicId <= 0)
         return;
     bool changed = false;
-    for (MusicInfo &music : m_playlist) {
+    for (int i = 0; i < m_playlist.size(); ++i) {
+        const auto &music = m_playlist.at(i);
         if (music.id == musicId && music.playable != playable) {
-            music.playable = playable;
+            m_playlist[i].playable = playable;
             changed = true;
         }
     }
@@ -313,15 +333,6 @@ void PlaylistManager::syncShufflePool() {
 void PlaylistManager::persistShuffleState() {
     PlaylistDatabase::instance().setQueueStateValue(QStringLiteral("shuffleState"),
                                                      m_shuffleBag.serialize());
-}
-
-int PlaylistManager::findIndexByLocalId(int localId) const {
-    for (int i = 0; i < m_playlist.size(); ++i) {
-        if (m_playlist[i].id == localId) {
-            return i;
-        }
-    }
-    return -1;
 }
 
 MusicInfo PlaylistManager::lastPlayedMusic() const {

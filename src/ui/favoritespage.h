@@ -97,4 +97,5 @@ private:
     QList<MusicInfo> m_allFavorites;
     QList<MusicInfo> m_displaySongs;
     QString m_coverMusicId;
+    QMetaObject::Connection m_coverConn;
 };

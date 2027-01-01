@@ -2,6 +2,9 @@
 
 #include "musicinfo.h"
 #include <QString>
+#include <functional>
+
+class QObject;
 
 namespace LocalMusic {
 
@@ -23,7 +26,8 @@ bool isSupportedLocalAudioFile(const QString &filePath);
  */
 QString resolveToPlayableLocalPath(const QString &normalizedLocalPath);
 
-/** 快速生成本地音频基础信息，不阻塞等待多媒体后端探测。 */
-MusicInfo probeAndBuildInfo(const QString &filePath);
+/** 异步读取本地标签和内嵌封面，超时则使用文件名，回调跟随 context 生命周期。 */
+void probeAndBuildInfo(const QString &filePath, QObject *context,
+                       std::function<void(const MusicInfo &)> callback);
 
 } // namespace LocalMusic

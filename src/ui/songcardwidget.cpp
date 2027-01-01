@@ -162,7 +162,6 @@ SongCardWidget::SongCardWidget(QWidget *parent)
     setCursor(Qt::PointingHandCursor);
     setAttribute(Qt::WA_StyledBackground, false);
     rebuildLayout();
-    applyTheme();
     m_liquidProgress = AppearanceSettings::instance().liquidGlassProgress();
     connect(&AppearanceSettings::instance(), &AppearanceSettings::liquidGlassProgressChanged,
             this, [this](qreal progress) {
@@ -349,6 +348,17 @@ void SongCardWidget::rebuildLayout()
     });
     lay->addWidget(m_moreBtn);
 
+    for (auto *button : {m_heartBtn, m_downloadBtn, m_moreBtn})
+        button->setObjectName(QStringLiteral("songRowAction"));
+    for (auto *button : {m_playOverlay, m_statusOverlay})
+        button->setObjectName(QStringLiteral("songRowOverlay"));
+    m_indexLbl->setObjectName(QStringLiteral("songRowIndex"));
+    m_titleLbl->setObjectName(QStringLiteral("songRowTitle"));
+    m_artistLbl->setObjectName(QStringLiteral("songRowMeta"));
+    m_albumLbl->setObjectName(QStringLiteral("songRowMeta"));
+    m_timeLbl->setObjectName(QStringLiteral("songRowMeta"));
+    m_progressLbl->setObjectName(QStringLiteral("songRowProgressText"));
+    m_progressBar->setObjectName(QStringLiteral("songRowProgress"));
     outer->addWidget(m_content, 1);
 
     for (QLabel *lbl : {m_indexLbl, m_coverLbl, m_titleLbl, m_lrcBadge, m_qualityBadge,
@@ -624,6 +634,8 @@ void SongCardWidget::setDownloadTaskMode(bool enabled)
 
 void SongCardWidget::setDownloadTaskState(bool active, qint64 received, qint64 total)
 {
+    if (m_downloadActive == active && m_progressReceived == received && m_progressTotal == total)
+        return;
     m_downloadActive = active;
     m_progressReceived = received;
     m_progressTotal = total;
@@ -773,6 +785,9 @@ void SongCardWidget::updateHeartIcon()
                                                m_favorited ? heartOn : heartOff));
     }
     m_heartBtn->setIconSize(QSize(20, 20));
+    m_heartBtn->setToolTip(I18n::instance().tr(m_removeMode ? QStringLiteral("delete")
+                                               : m_favorited ? QStringLiteral("unfavorite")
+                                                             : QStringLiteral("favorite")));
 }
 
 void SongCardWidget::updateDownloadIcon()
@@ -785,6 +800,8 @@ void SongCardWidget::updateDownloadIcon()
     m_downloadBtn->setIcon(Icons::renderNamed(m_downloaded ? "DownloadDone" : "Download", 20,
                                               m_downloaded ? doneIc : normalIc));
     m_downloadBtn->setIconSize(QSize(20, 20));
+    m_downloadBtn->setToolTip(I18n::instance().tr(m_downloaded ? QStringLiteral("alreadyDownloaded")
+                                                               : QStringLiteral("downloadMusic")));
     m_downloadBtn->setEnabled(!m_downloaded);
     m_downloadBtn->setVisible(m_showDownloadButton && !m_info.isLocalFile());
 }
@@ -797,6 +814,7 @@ void SongCardWidget::updateMoreIcon()
     const QColor ic = dark ? QColor(244, 246, 255, 165) : QColor(33, 37, 41, 140);
     m_moreBtn->setIcon(Icons::renderNamed("More", 20, ic));
     m_moreBtn->setIconSize(QSize(20, 20));
+    m_moreBtn->setToolTip(I18n::instance().tr(QStringLiteral("moreActions")));
 }
 
 void SongCardWidget::updateOverlayIcons()
@@ -810,58 +828,6 @@ void SongCardWidget::updateOverlayIcons()
 
 void SongCardWidget::applyTheme()
 {
-    const bool dark = Theme::ThemeManager::instance().isDarkMode();
-    const QString titleFg = dark ? QString::fromUtf8(Theme::kTextMain) : QStringLiteral("#182B45");
-    const QString subFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.62)");
-    const QString idxFg = dark ? QString::fromUtf8(Theme::kTextMuted) : QStringLiteral("rgba(33,37,41,0.45)");
-
-    m_indexLbl->setStyleSheet(QStringLiteral(
-        "QLabel { color: %1; font-size: 14px; font-weight: 700; }").arg(idxFg));
-    m_titleLbl->setStyleSheet(QStringLiteral(
-        "QLabel { color: %1; font-size: 16px; font-weight: 500; }").arg(titleFg));
-    m_artistLbl->setStyleSheet(QStringLiteral(
-        "QLabel { color: %1; font-size: 13px; opacity: 0.6; }").arg(subFg));
-    m_albumLbl->setStyleSheet(QStringLiteral(
-        "QLabel { color: %1; font-size: 13px; }").arg(subFg));
-    m_timeLbl->setStyleSheet(QStringLiteral(
-        "QLabel { color: %1; font-size: 13px; }").arg(subFg));
-
-    m_heartBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: transparent; border: none; border-radius: 8px; }"
-        "QPushButton:hover { background: rgba(22, 119, 184,0.15); }"));
-    if (m_downloadBtn) {
-        m_downloadBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: transparent; border: none; border-radius: 8px; }"
-            "QPushButton:hover:enabled { background: rgba(22, 119, 184,0.15); }"
-            "QPushButton:disabled { background: transparent; }"));
-    }
-    if (m_moreBtn) {
-        m_moreBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: transparent; border: none; border-radius: 8px; }"
-            "QPushButton:hover { background: rgba(22, 119, 184,0.15); }"));
-    }
-    if (m_progressBar) {
-        const QString track = dark ? QStringLiteral("#3a3a3a") : QStringLiteral("#e8e8e8");
-        m_progressBar->setStyleSheet(QStringLiteral(
-            "QProgressBar {"
-            "  background: %1;"
-            "  border: none;"
-            "  border-radius: 4px;"
-            "}"
-            "QProgressBar::chunk {"
-            "  background: #1677B8;"
-            "  border-radius: 4px;"
-            "}").arg(track));
-    }
-    if (m_progressLbl) {
-        m_progressLbl->setStyleSheet(QStringLiteral(
-            "QLabel { color: %1; font-size: 12px; }")
-                                         .arg(dark ? QString::fromUtf8(Theme::kTextSub)
-                                                   : QStringLiteral("rgba(33,37,41,0.62)")));
-    }
-    m_playOverlay->setStyleSheet(QStringLiteral("QPushButton { background: transparent; border: none; }"));
-    m_statusOverlay->setStyleSheet(QStringLiteral("QPushButton { background: transparent; border: none; }"));
-
     if (m_downloadTaskMode)
         updateDownloadTaskUi();
     else {

@@ -134,5 +134,6 @@ private:
     QList<MusicInfo> m_allSongs;
     QList<MusicInfo> m_displaySongs;
     QString m_coverMusicId;
+    QMetaObject::Connection m_coverConn;
     QSet<int> m_favoritedIds;
 };

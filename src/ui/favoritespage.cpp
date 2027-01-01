@@ -21,10 +21,13 @@
 #include "ui/headeractionmenu.h"
 
 #include <QVBoxLayout>
+#include <QStyle>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QLineEdit>
+#include <QTimer>
+#include <utility>
 #include <QVariantAnimation>
 #include <QEasingCurve>
 #include <QShowEvent>
@@ -165,6 +168,7 @@ void FavoritesPage::setupUi()
     dataLay->setSpacing(0);
 
     m_titleLbl = new QLabel(I18n::instance().tr(QStringLiteral("myFavorites")), dataCol);
+    m_titleLbl->setObjectName(QStringLiteral("listHeading"));
     dataLay->addWidget(m_titleLbl);
     dataLay->addSpacing(12);
 
@@ -177,6 +181,7 @@ void FavoritesPage::setupUi()
     personIco->setFixedSize(20, 20);
     metaLay->addWidget(personIco);
     m_creatorLbl = new QLabel(m_metaRow);
+    m_creatorLbl->setObjectName(QStringLiteral("listSubtitle"));
     metaLay->addWidget(m_creatorLbl, 1);
     dataLay->addWidget(m_metaRow);
     dataLay->addStretch();
@@ -189,6 +194,7 @@ void FavoritesPage::setupUi()
     menuLay->setSpacing(12);
 
     m_playBtn = new QPushButton(I18n::instance().tr(QStringLiteral("play")), menuRow);
+    m_playBtn->setObjectName(QStringLiteral("listPlay"));
     m_playBtn->setCursor(Qt::PointingHandCursor);
     m_playBtn->setFixedHeight(40);
     connect(m_playBtn, &QPushButton::clicked, this, [this]() {
@@ -198,6 +204,7 @@ void FavoritesPage::setupUi()
     menuLay->addWidget(m_playBtn);
 
     m_moreBtn = new QPushButton(menuRow);
+    m_moreBtn->setObjectName(QStringLiteral("listIcon"));
     m_moreBtn->setFixedSize(40, 40);
     m_moreBtn->setCursor(Qt::PointingHandCursor);
     m_moreBtn->setFlat(true);
@@ -221,7 +228,16 @@ void FavoritesPage::setupUi()
     m_searchEdit->setPlaceholderText(I18n::instance().tr(QStringLiteral("fuzzySearch")));
     m_searchEdit->setClearButtonEnabled(true);
     m_searchEdit->setFrame(false);
-    connect(m_searchEdit, &QLineEdit::textChanged, this, [this](const QString &) { applyFilter(); });
+    auto *debounce = new QTimer(this);
+    debounce->setSingleShot(true);
+    connect(debounce, &QTimer::timeout, this, &FavoritesPage::applyFilter);
+    connect(m_searchEdit, &QLineEdit::textChanged, this, [this, debounce](const QString &text) {
+        debounce->stop();
+        if (text.isEmpty())
+            applyFilter();
+        else
+            debounce->start(180);
+    });
     searchLay->addWidget(m_searchEdit, 1);
     menuLay->addWidget(m_searchWrap);
 
@@ -256,6 +272,7 @@ void FavoritesPage::setupUi()
     m_emptyIcon->hide();
     emptyLay->addWidget(m_emptyIcon);
     m_statusLabel = new QLabel(m_emptyWrap);
+    m_statusLabel->setObjectName(QStringLiteral("listStatus"));
     m_statusLabel->setAlignment(Qt::AlignCenter);
     m_statusLabel->hide();
     emptyLay->addWidget(m_statusLabel);
@@ -437,44 +454,16 @@ void FavoritesPage::addAllToQueue()
 void FavoritesPage::applyPageStyle()
 {
     const bool dark = Theme::ThemeManager::instance().isDarkMode();
-    const QString titleFg = dark ? QString::fromUtf8(Theme::kTextMain) : QStringLiteral("#182B45");
-    const QString metaFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.72)");
-    const QString statusFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.55)");
+    const QString titleFg = dark ? QStringLiteral("#EAF0FA") : QStringLiteral("#182B45");
 
-    if (m_titleLbl) {
-        const int fs = m_headerCompact ? 22 : 30;
-        m_titleLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: %1px; font-weight: 700; color: %2; }").arg(fs).arg(titleFg));
-    }
-    if (m_creatorLbl) {
-        m_creatorLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 14px; color: %1; }").arg(metaFg));
-    }
     if (m_playBtn) {
-        m_playBtn->setIcon(Icons::renderNamed("Play", 18, QColor(255, 255, 255)));
+        m_playBtn->setIcon(Icons::renderNamed("Play", 18, Theme::ThemeManager::instance().primaryButtonText()));
         m_playBtn->setIconSize(QSize(18, 18));
-        m_playBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: #1677B8;"
-            "  color: #ffffff;"
-            "  border: none;"
-            "  border-radius: 20px;"
-            "  font-size: 14px;"
-            "  font-weight: 500;"
-            "  padding: 0 20px;"
-            "}"
-            "QPushButton:hover { background: #218CC8; }"
-            "QPushButton:disabled { background: rgba(22, 119, 184,0.35); color: rgba(255,255,255,0.6); }"));
     }
-    const QString secondaryBg = dark ? QStringLiteral("#223149") : QStringLiteral("#E9F0F8");
     if (m_moreBtn) {
         const QColor moreIc = dark ? QColor(244, 246, 255, 200) : QColor(33, 37, 41, 200);
         m_moreBtn->setIcon(Icons::renderNamed("More", 20, moreIc));
         m_moreBtn->setIconSize(QSize(20, 20));
-        m_moreBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; border: none; border-radius: 20px; }"
-            "QPushButton:hover { background: rgba(22, 119, 184,0.15); }")
-                                     .arg(secondaryBg));
     }
     if (m_batchBar)
         m_batchBar->applyTheme();
@@ -495,10 +484,6 @@ void FavoritesPage::applyPageStyle()
     if (m_playCountLbl) {
         m_playCountLbl->setStyleSheet(QStringLiteral(
             "QLabel { color: #ffffff; font-size: 13px; font-weight: 700; background: transparent; }"));
-    }
-    if (m_statusLabel) {
-        m_statusLabel->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 14px; color: %1; padding: 60px 24px; }").arg(statusFg));
     }
 
     if (m_songList)
@@ -564,8 +549,11 @@ void FavoritesPage::setHeaderCompact(bool compact)
     if (m_playCountRow)
         m_playCountRow->setVisible(!compact);
     m_metaRow->setVisible(!compact);
-
-    applyPageStyle();
+    // 滚动折叠只改变标题字号，无需重设整页样式和每一张歌曲卡片。
+    m_titleLbl->setProperty("compact", compact);
+    m_titleLbl->style()->unpolish(m_titleLbl);
+    m_titleLbl->style()->polish(m_titleLbl);
+    m_titleLbl->updateGeometry();
 }
 
 void FavoritesPage::onListScrolled(int scrollTop)
@@ -618,6 +606,7 @@ void FavoritesPage::refreshDownloadDisplay()
 
 void FavoritesPage::updateCoverImage()
 {
+    disconnect(m_coverConn);
     if (m_allFavorites.isEmpty()) {
         QPixmap pm(kCoverFull, kCoverFull);
         pm.fill(QColor(22, 119, 184, 50));
@@ -657,7 +646,7 @@ void FavoritesPage::updateCoverImage()
         return;
     }
 
-    connect(CoverCache::instance(), &CoverCache::coverLoaded, this,
+    m_coverConn = connect(CoverCache::instance(), &CoverCache::coverLoaded, this,
             [this, applyCover](const QString &id, const QPixmap &pix) {
                 if (id == m_coverMusicId)
                     applyCover(pix);
@@ -672,7 +661,7 @@ void FavoritesPage::applyFilter()
     if (q.isEmpty()) {
         m_displaySongs = m_allFavorites;
     } else {
-        for (const MusicInfo &info : m_allFavorites) {
+        for (const MusicInfo &info : std::as_const(m_allFavorites)) {
             if (info.title.contains(q, Qt::CaseInsensitive) || info.artist.contains(q, Qt::CaseInsensitive)
                 || info.album.contains(q, Qt::CaseInsensitive))
                 m_displaySongs.append(info);

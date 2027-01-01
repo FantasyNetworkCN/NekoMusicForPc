@@ -106,11 +106,18 @@ QString ThemeManager::currentStyleSheet() const
         {"POPUP", dark ? "#19243A" : "#F7FAFF"},
         {"SCROLL", dark ? "rgba(166,191,220,65)" : "rgba(67,96,130,65)"},
         {"CTA", dark ? "#B0E8F5" : "#1677B8"},
-        {"CTATEXT", dark ? "#123044" : "#FFFFFF"},
+        {"CTAHOVER", dark ? "#CCF3FD" : "#116AA6"},
+        {"CTADOWN", dark ? "#8ADFF5" : "#105B8D"},
+        {"CTATEXT", primaryButtonText().name()},
     };
     for (auto it = colors.constBegin(); it != colors.constEnd(); ++it)
         components.replace(QStringLiteral("@") + it.key() + QStringLiteral("@"), it.value());
     return loadStyleSheet(stylePath) + QLatin1Char('\n') + components;
+}
+
+QColor ThemeManager::primaryButtonText() const
+{
+    return isDarkMode() ? QColor("#123044") : QColor("#FFFFFF");
 }
 
 bool ThemeManager::isDarkMode() const

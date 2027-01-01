@@ -67,8 +67,10 @@ void ArtistDetailPage::setupUi()
     titleLay->setAlignment(Qt::AlignBottom);
 
     m_titleLbl = new QLabel(titleRow);
+    m_titleLbl->setObjectName(QStringLiteral("listHeading"));
     titleLay->addWidget(m_titleLbl);
     m_countLbl = new QLabel(titleRow);
+    m_countLbl->setObjectName(QStringLiteral("listCount"));
     titleLay->addWidget(m_countLbl);
     titleLay->addStretch();
     headerLay->addWidget(titleRow);
@@ -81,6 +83,7 @@ void ArtistDetailPage::setupUi()
     menuLay->setSpacing(12);
 
     m_playBtn = new QPushButton(menuRow);
+    m_playBtn->setObjectName(QStringLiteral("listPlay"));
     m_playBtn->setCursor(Qt::PointingHandCursor);
     m_playBtn->setFixedHeight(40);
     connect(m_playBtn, &QPushButton::clicked, this, [this]() {
@@ -90,6 +93,7 @@ void ArtistDetailPage::setupUi()
     menuLay->addWidget(m_playBtn);
 
     m_moreBtn = new QPushButton(menuRow);
+    m_moreBtn->setObjectName(QStringLiteral("listIcon"));
     m_moreBtn->setFixedSize(40, 40);
     m_moreBtn->setCursor(Qt::PointingHandCursor);
     m_moreBtn->setFlat(true);
@@ -268,8 +272,7 @@ void ArtistDetailPage::addAllToQueue()
 void ArtistDetailPage::applyPageStyle()
 {
     const bool dark = Theme::ThemeManager::instance().isDarkMode();
-    const QString titleFg = dark ? QString::fromUtf8(Theme::kTextMain) : QStringLiteral("#182B45");
-    const QString metaFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.72)");
+    const QString titleFg = dark ? QStringLiteral("#EAF0FA") : QStringLiteral("#182B45");
 
     if (m_backBtn) {
         m_backBtn->setText(QStringLiteral("← ") + I18n::instance().tr(QStringLiteral("searchBackToSearch")));
@@ -285,42 +288,17 @@ void ArtistDetailPage::applyPageStyle()
             "QPushButton:hover { color: #1677B8; }")
                                      .arg(titleFg));
     }
-    if (m_titleLbl) {
-        m_titleLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 30px; font-weight: 700; color: %1; }").arg(titleFg));
-    }
-    if (m_countLbl) {
-        m_countLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 15px; font-weight: 400; color: %1; padding-bottom: 2px; }")
-                                      .arg(metaFg));
-    }
     if (m_playBtn) {
-        m_playBtn->setIcon(Icons::renderNamed("Play", 18, QColor(255, 255, 255)));
+        m_playBtn->setIcon(Icons::renderNamed("Play", 18, Theme::ThemeManager::instance().primaryButtonText()));
         m_playBtn->setIconSize(QSize(18, 18));
         m_playBtn->setText(I18n::instance().tr(QStringLiteral("play")));
-        m_playBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: #1677B8;"
-            "  color: #ffffff;"
-            "  border: none;"
-            "  border-radius: 20px;"
-            "  font-size: 14px;"
-            "  font-weight: 500;"
-            "  padding: 0 20px;"
-            "}"
-            "QPushButton:hover { background: #218CC8; }"
-            "QPushButton:disabled { background: rgba(22, 119, 184,0.35); color: rgba(255,255,255,0.6); }"));
     }
-    const QString secondaryBg = dark ? QStringLiteral("#223149") : QStringLiteral("#E9F0F8");
     const QColor secondaryIc = dark ? QColor(244, 246, 255, 200) : QColor(33, 37, 41, 200);
     if (m_batchBar)
         m_batchBar->applyTheme();
     if (m_moreBtn) {
         m_moreBtn->setIcon(Icons::renderNamed("More", 20, secondaryIc));
         m_moreBtn->setIconSize(QSize(20, 20));
-        m_moreBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; border: none; border-radius: 20px; }"
-            "QPushButton:hover { background: rgba(22, 119, 184,0.15); }").arg(secondaryBg));
     }
     if (m_songList)
         m_songList->applyTheme();

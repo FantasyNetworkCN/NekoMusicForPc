@@ -364,24 +364,6 @@ QString buildShareClipboardText(const MusicInfo &m)
     return t;
 }
 
-MusicInfo musicInfoFromTogetherItem(const QVariantMap &item)
-{
-    const QVariantMap track = item.value(QStringLiteral("track")).toMap();
-    MusicInfo info;
-    info.id = track.value(QStringLiteral("id")).toInt();
-    info.title = track.value(QStringLiteral("title")).toString();
-    info.artist = track.value(QStringLiteral("artist")).toString();
-    info.album = track.value(QStringLiteral("album")).toString();
-    info.duration = track.value(QStringLiteral("duration")).toInt();
-    info.maxQuality = track.value(QStringLiteral("maxQuality")).toString();
-    if (info.id > 0) {
-        info.coverUrl = QString::fromUtf8("%1/api/music/cover/%2")
-                            .arg(QString::fromUtf8(Theme::kApiBase))
-                            .arg(info.id);
-    }
-    return info;
-}
-
 } // namespace
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -1334,7 +1316,6 @@ void MainWindow::setupUi()
     connect(&downloadMgr, &MusicDownloadManager::downloadsChanged, this,
             &MainWindow::syncListPageDownloadState);
     connect(&downloadMgr, &MusicDownloadManager::downloadCompleted, this, [this](int) {
-        syncListPageDownloadState();
         if (!MusicDownloadManager::instance().hasPendingDownloads())
             Toast::show(this, I18n::instance().tr(QStringLiteral("downloadComplete")), Toast::Success);
     });
@@ -2206,9 +2187,12 @@ void MainWindow::openAudioFileFromPath(const QString &path)
     activateWindow();
 
     const quint64 openSeq = ++m_localOpenSeq;
-    const MusicInfo info = LocalMusic::probeAndBuildInfo(playbackPath);
-    if (openSeq == m_localOpenSeq && info.isLocalFile())
+    LocalMusic::probeAndBuildInfo(playbackPath, this, [this, openSeq, playSeq = m_enginePlaySeq](const MusicInfo &info) {
+        if (openSeq != m_localOpenSeq || playSeq != m_enginePlaySeq || !info.isLocalFile()
+            || (m_together && m_together->isActive()))
+            return;
         playLocalMusicInfo(info);
+    });
 }
 
 void MainWindow::handleSsoCallback(const QUrl &url)
@@ -4078,18 +4062,8 @@ void MainWindow::refreshSystemMediaIntegration()
         return;
     if (m_together && m_together->isActive()) {
         const QVariantMap playback = m_together->playback();
-        const QString currentEntryId =
-            playback.value(QStringLiteral("currentEntryId")).toString();
-        const QVariantList items = m_together->playlist().value(QStringLiteral("items")).toList();
-        MusicInfo current;
-        for (const QVariant &value : items) {
-            const QVariantMap item = value.toMap();
-            if (item.value(QStringLiteral("entryId")).toString() == currentEntryId) {
-                current = musicInfoFromTogetherItem(item);
-                break;
-            }
-        }
-        const bool hasQueue = !items.isEmpty();
+        const auto current = TogetherRoomClient::musicInfoFromItem(m_together->currentItem());
+        const bool hasQueue = !m_together->playlistItems().isEmpty();
         m_systemMedia->updateCapabilities(hasQueue, hasQueue, current.id > 0);
         const QString roomMode =
             m_together->playlist().value(QStringLiteral("repeatMode")).toString();
@@ -4134,18 +4108,7 @@ void MainWindow::refreshDiscordPresence()
 
     if (m_together && m_together->isActive()) {
         const QVariantMap playback = m_together->playback();
-        const QString currentEntryId =
-            playback.value(QStringLiteral("currentEntryId")).toString();
-        const QVariantList items =
-            m_together->playlist().value(QStringLiteral("items")).toList();
-        MusicInfo current;
-        for (const QVariant &value : items) {
-            const QVariantMap item = value.toMap();
-            if (item.value(QStringLiteral("entryId")).toString() == currentEntryId) {
-                current = musicInfoFromTogetherItem(item);
-                break;
-            }
-        }
+        const auto current = TogetherRoomClient::musicInfoFromItem(m_together->currentItem());
         const bool playing = playback.value(QStringLiteral("playing")).toBool();
         DiscordPresence::TogetherInfo together;
         together.roomUrl = m_together->roomUrl();
@@ -4316,7 +4279,7 @@ void MainWindow::toggleTogetherRoom()
 
 void MainWindow::startTogetherTrack(const QVariantMap &item, bool startPaused)
 {
-    const MusicInfo info = musicInfoFromTogetherItem(item);
+    const MusicInfo info = TogetherRoomClient::musicInfoFromItem(item);
     if (info.id <= 0 || !m_engine || !m_playerBar || !m_playerPage)
         return;
 
@@ -4355,19 +4318,8 @@ void MainWindow::applyTogetherPlayback()
         return;
 
     const QVariantMap playback = m_together->playback();
-    const QString currentEntryId =
-        playback.value(QStringLiteral("currentEntryId")).toString();
-    const QVariantList items = m_together->playlist().value(QStringLiteral("items")).toList();
-    QVariantMap currentItem;
-    for (const QVariant &value : items) {
-        const QVariantMap item = value.toMap();
-        if (item.value(QStringLiteral("entryId")).toString() == currentEntryId) {
-            currentItem = item;
-            break;
-        }
-    }
-
-    const MusicInfo currentTrack = musicInfoFromTogetherItem(currentItem);
+    const QVariantMap currentItem = m_together->currentItem();
+    const MusicInfo currentTrack = TogetherRoomClient::musicInfoFromItem(currentItem);
     if (currentTrack.id <= 0) {
         m_playerBar->setLoading(false);
         if (m_engine->isActuallyPlaying() && !m_engine->isFadingOut())
@@ -4417,7 +4369,8 @@ void MainWindow::syncTogetherUi()
     }
     if (m_playlistPanel) {
         m_playlistPanel->setTogetherState(
-            active, m_together ? m_together->playlist() : QVariantMap(), connected);
+            active, active ? m_together->playlistItems() : QVariantList(),
+            active ? m_together->currentItemIndex() : -1, connected);
     }
     syncPlayModeUi();
     refreshSystemMediaIntegration();

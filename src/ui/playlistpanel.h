@@ -18,7 +18,7 @@
 #include <QSet>
 #include <QPointer>
 #include <QPropertyAnimation>
-#include <QVariantMap>
+#include <QVariantList>
 #include <QStringList>
 #include <functional>
 #include "core/musicinfo.h"
@@ -50,7 +50,7 @@ public:
     void setFullPlayerMode(bool on);
     void setLiquidGlassBackdrop(const QImage &image, const QRect &bounds);
     /** 一起听临时歌单；房间激活时抽屉只展示服务端权威列表。 */
-    void setTogetherState(bool active, const QVariantMap &playlist, bool connected);
+    void setTogetherState(bool active, const QVariantList &items, int currentIndex, bool connected);
 
     /** 收藏态查询与刷新：由 MainWindow 注入（它持有收藏缓存），与 SongListWidget 同一套写法 */
     std::function<bool(int)> isFavorited;
@@ -91,6 +91,7 @@ private:
     LiquidGlass::Surface m_liquidSurface;
     void setupUi();
     void applyPanelChrome();
+    int displayCount() const;
     void syncContainerHeight();
     void updateVisibleRows();
     void clearAllCards();
@@ -148,10 +149,8 @@ private:
     bool m_remoteView = false;
     bool m_togetherView = false;
     bool m_togetherConnected = false;
-    QVariantMap m_togetherPlaylist;
-    QStringList m_togetherEntryIds;
-    QString m_togetherCurrentEntryId;
-    int m_lastPlaylistSize = 0;
+    QVariantList m_togetherItems;
+    int m_togetherIndex = -1;
     bool m_drawerOpen = false;
     bool m_animating = false;
     bool m_fullPlayerMode = false;

@@ -215,7 +215,9 @@ void SearchPage::setupUi()
     titleRow->setFixedHeight(44);
 
     m_keywordLbl = new QLabel(titleRow);
+    m_keywordLbl->setObjectName(QStringLiteral("listHeading"));
     m_suffixLbl = new QLabel(I18n::instance().tr(QStringLiteral("searchRelatedSuffix")), titleRow);
+    m_suffixLbl->setObjectName(QStringLiteral("listCount"));
     titleLay->addWidget(m_keywordLbl);
     titleLay->addWidget(m_suffixLbl);
     titleLay->addStretch();
@@ -268,6 +270,7 @@ void SearchPage::setupUi()
     songsActionLay->setSpacing(8);
 
     m_songsPlayAllBtn = new QPushButton(I18n::instance().tr(QStringLiteral("playAll")), m_songsActionRow);
+    m_songsPlayAllBtn->setObjectName(QStringLiteral("listPlay"));
     m_songsPlayAllBtn->setCursor(Qt::PointingHandCursor);
     m_songsPlayAllBtn->setFixedHeight(34);
     connect(m_songsPlayAllBtn, &QPushButton::clicked, this, [this]() {
@@ -278,6 +281,7 @@ void SearchPage::setupUi()
 
     m_songsDownloadAllBtn = new QPushButton(I18n::instance().tr(QStringLiteral("downloadAll")),
                                             m_songsActionRow);
+    m_songsDownloadAllBtn->setObjectName(QStringLiteral("listSecondary"));
     m_songsDownloadAllBtn->setCursor(Qt::PointingHandCursor);
     m_songsDownloadAllBtn->setFixedHeight(34);
     connect(m_songsDownloadAllBtn, &QPushButton::clicked, this, [this]() {
@@ -289,6 +293,7 @@ void SearchPage::setupUi()
     // 一键把当前搜索结果加入本地播放队列
     m_songsAddAllToQueueBtn = new QPushButton(I18n::instance().tr(QStringLiteral("addAllToQueue")),
                                               m_songsActionRow);
+    m_songsAddAllToQueueBtn->setObjectName(QStringLiteral("listSecondary"));
     m_songsAddAllToQueueBtn->setCursor(Qt::PointingHandCursor);
     m_songsAddAllToQueueBtn->setFixedHeight(34);
     connect(m_songsAddAllToQueueBtn, &QPushButton::clicked, this, &SearchPage::addAllToQueue);
@@ -297,6 +302,7 @@ void SearchPage::setupUi()
     // 批量管理入口：进入后这排按钮整体让位给 BatchActionBar
     m_songsBatchManageBtn = new QPushButton(I18n::instance().tr(QStringLiteral("batchManage")),
                                             m_songsActionRow);
+    m_songsBatchManageBtn->setObjectName(QStringLiteral("listSecondary"));
     m_songsBatchManageBtn->setCursor(Qt::PointingHandCursor);
     m_songsBatchManageBtn->setFixedHeight(34);
     connect(m_songsBatchManageBtn, &QPushButton::clicked, this, &SearchPage::enterBatchMode);
@@ -330,6 +336,7 @@ void SearchPage::setupUi()
     m_songsEmptyIcon->setAlignment(Qt::AlignCenter);
     songsEmptyLay->addWidget(m_songsEmptyIcon);
     m_songsEmptyLbl = new QLabel(m_songsEmptyWrap);
+    m_songsEmptyLbl->setObjectName(QStringLiteral("listStatus"));
     m_songsEmptyLbl->setAlignment(Qt::AlignCenter);
     m_songsEmptyLbl->setWordWrap(true);
     songsEmptyLay->addWidget(m_songsEmptyLbl);
@@ -337,6 +344,7 @@ void SearchPage::setupUi()
     songsLay->addWidget(m_songsEmptyWrap);
 
     m_loadMoreBtn = new QPushButton(songsPage);
+    m_loadMoreBtn->setObjectName(QStringLiteral("listSecondary"));
     m_loadMoreBtn->setCursor(Qt::PointingHandCursor);
     m_loadMoreBtn->setFixedHeight(40);
     m_loadMoreBtn->hide();
@@ -377,6 +385,7 @@ void SearchPage::setupUi()
     m_playlistEmptyIcon->setAlignment(Qt::AlignCenter);
     plEmptyLay->addWidget(m_playlistEmptyIcon);
     m_playlistEmptyLbl = new QLabel(m_playlistEmptyWrap);
+    m_playlistEmptyLbl->setObjectName(QStringLiteral("listStatus"));
     m_playlistEmptyLbl->setAlignment(Qt::AlignCenter);
     m_playlistEmptyLbl->setWordWrap(true);
     plEmptyLay->addWidget(m_playlistEmptyLbl);
@@ -412,6 +421,7 @@ void SearchPage::setupUi()
     m_artistEmptyIcon->setAlignment(Qt::AlignCenter);
     arEmptyLay->addWidget(m_artistEmptyIcon);
     m_artistEmptyLbl = new QLabel(m_artistEmptyWrap);
+    m_artistEmptyLbl->setObjectName(QStringLiteral("listStatus"));
     m_artistEmptyLbl->setAlignment(Qt::AlignCenter);
     m_artistEmptyLbl->setWordWrap(true);
     arEmptyLay->addWidget(m_artistEmptyLbl);
@@ -426,6 +436,7 @@ void SearchPage::setupUi()
     auto *hintLay = new QVBoxLayout(m_hintWrap);
     hintLay->setAlignment(Qt::AlignCenter);
     m_hintLbl = new QLabel(m_hintWrap);
+    m_hintLbl->setObjectName(QStringLiteral("listStatus"));
     m_hintLbl->setAlignment(Qt::AlignCenter);
     m_hintLbl->setWordWrap(true);
     hintLay->addWidget(m_hintLbl);
@@ -438,193 +449,25 @@ void SearchPage::setupUi()
 void SearchPage::applyPageStyle()
 {
     const bool dark = Theme::ThemeManager::instance().isDarkMode();
-    const QString titleFg = dark ? QString::fromUtf8(Theme::kTextMain) : QStringLiteral("#182B45");
-    const QString metaFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.72)");
-    const QString statusFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.55)");
-    const QString tabBg = dark ? QStringLiteral("#223149") : QStringLiteral("#E9F0F8");
-    const QString tabSelBg = dark ? QStringLiteral("#3a3a3a") : QStringLiteral("#ffffff");
-
-    if (m_keywordLbl) {
-        m_keywordLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 30px; font-weight: 700; color: %1; }").arg(titleFg));
-    }
-    if (m_suffixLbl) {
-        m_suffixLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 16px; color: %1; padding-bottom: 5px; }").arg(metaFg));
-    }
-
-    const QString tabStyle = QStringLiteral(
-        "QPushButton {"
-        "  background: transparent;"
-        "  border: 1px solid transparent;"
-        "  border-radius: 9px;"
-        "  color: %1;"
-        "  font-size: 13px;"
-        "  font-weight: 600;"
-        "  padding: 0 15px;"
-        "}"
-        "QPushButton:checked {"
-        "  background: %2;"
-        "  border-color: %4;"
-        "  color: %3;"
-        "}"
-        "QPushButton:hover:!checked { background: %5; color: %3; }"
-        "QPushButton:focus { border-color: %4; }")
-                                .arg(metaFg, tabSelBg, titleFg,
-                                     dark ? QStringLiteral("rgba(138,223,245,90)")
-                                          : QStringLiteral("rgba(22,119,184,80)"),
-                                     dark ? QStringLiteral("rgba(255,255,255,12)")
-                                          : QStringLiteral("rgba(22,119,184,12)"));
-
-    if (auto *bar = findChild<QWidget *>(QStringLiteral("searchTabBar"))) {
-        bar->setStyleSheet(QStringLiteral(
-            "QWidget#searchTabBar {"
-            "  background: %1;"
-            "  border: 1px solid %2;"
-            "  border-radius: 12px;"
-            "}")
-                               .arg(dark ? QStringLiteral("rgba(20,34,55,170)")
-                                         : QStringLiteral("rgba(255,255,255,155)"),
-                                    dark ? QStringLiteral("rgba(168,211,242,42)")
-                                         : QStringLiteral("rgba(66,105,148,45)")));
-    }
-    if (m_tabSongs)
-        m_tabSongs->setStyleSheet(tabStyle);
-    if (m_tabPlaylists)
-        m_tabPlaylists->setStyleSheet(tabStyle);
-    if (m_tabArtists)
-        m_tabArtists->setStyleSheet(tabStyle);
-
-    const QString emptyStyle = QStringLiteral("QLabel { font-size: 14px; color: %1; padding: 60px 24px; }")
-                                 .arg(statusFg);
-    if (m_songsEmptyLbl)
-        m_songsEmptyLbl->setStyleSheet(emptyStyle);
-    if (m_playlistEmptyLbl)
-        m_playlistEmptyLbl->setStyleSheet(emptyStyle);
-    if (m_artistEmptyLbl)
-        m_artistEmptyLbl->setStyleSheet(emptyStyle);
-    if (m_hintLbl)
-        m_hintLbl->setStyleSheet(emptyStyle);
-
-    if (m_loadMoreBtn) {
-        m_loadMoreBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: %1;"
-            "  color: %2;"
-            "  border: none;"
-            "  border-radius: 20px;"
-            "  font-size: 14px;"
-            "  font-weight: 500;"
-            "  padding: 0 24px;"
-            "}"
-            "QPushButton:hover { background: rgba(22, 119, 184,0.15); }"
-            "QPushButton:disabled { color: rgba(128,128,128,0.8); }")
-                                         .arg(tabBg, titleFg));
-    }
 
     const QColor secondaryIc = dark ? QColor(244, 246, 255, 200) : QColor(33, 37, 41, 200);
     if (m_songsPlayAllBtn) {
-        m_songsPlayAllBtn->setIcon(Icons::renderNamed("Play", 18, QColor(255, 255, 255)));
+        m_songsPlayAllBtn->setIcon(Icons::renderNamed("Play", 18, Theme::ThemeManager::instance().primaryButtonText()));
         m_songsPlayAllBtn->setIconSize(QSize(18, 18));
-        m_songsPlayAllBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: #1677B8;"
-            "  color: #ffffff;"
-            "  border: 1px solid rgba(138,223,245,110);"
-            "  border-radius: 10px;"
-            "  font-size: 13px;"
-            "  font-weight: 600;"
-            "  padding: 0 16px;"
-            "}"
-            "QPushButton:hover { background: #218CC8; }"
-            "QPushButton:pressed { background: #126497; }"
-            "QPushButton:disabled { background: rgba(22,119,184,90); color: rgba(255,255,255,0.6); }"));
     }
     if (m_songsDownloadAllBtn) {
         m_songsDownloadAllBtn->setIcon(Icons::renderNamed("Download", 18, secondaryIc));
         m_songsDownloadAllBtn->setIconSize(QSize(18, 18));
-        m_songsDownloadAllBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: %1;"
-            "  color: %2;"
-            "  border: 1px solid %3;"
-            "  border-radius: 10px;"
-            "  font-size: 13px;"
-            "  font-weight: 600;"
-            "  padding: 0 14px;"
-            "}"
-            "QPushButton:hover { background: %4; border-color: %5; }"
-            "QPushButton:pressed { background: %6; }"
-            "QPushButton:disabled { color: rgba(128,128,128,0.8); }")
-                                             .arg(dark ? QStringLiteral("rgba(24,42,67,175)")
-                                                       : QStringLiteral("rgba(255,255,255,155)"),
-                                                  titleFg,
-                                                  dark ? QStringLiteral("rgba(168,211,242,55)")
-                                                       : QStringLiteral("rgba(66,105,148,55)"),
-                                                  dark ? QStringLiteral("rgba(55,90,125,190)")
-                                                       : QStringLiteral("rgba(22,119,184,18)"),
-                                                  dark ? QStringLiteral("rgba(138,223,245,90)")
-                                                       : QStringLiteral("rgba(22,119,184,90)"),
-                                                  dark ? QStringLiteral("rgba(22,119,184,120)")
-                                                       : QStringLiteral("rgba(22,119,184,28)")));
     }
     if (m_songsBatchManageBtn) {
         m_songsBatchManageBtn->setIcon(Icons::renderNamed("Batch", 18, secondaryIc));
         m_songsBatchManageBtn->setIconSize(QSize(18, 18));
-        m_songsBatchManageBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: %1;"
-            "  color: %2;"
-            "  border: 1px solid %3;"
-            "  border-radius: 10px;"
-            "  font-size: 13px;"
-            "  font-weight: 600;"
-            "  padding: 0 14px;"
-            "}"
-            "QPushButton:hover { background: %4; border-color: %5; }"
-            "QPushButton:pressed { background: %6; }"
-            "QPushButton:disabled { color: rgba(128,128,128,0.8); }")
-                                                 .arg(dark ? QStringLiteral("rgba(24,42,67,175)")
-                                                           : QStringLiteral("rgba(255,255,255,155)"),
-                                                      titleFg,
-                                                      dark ? QStringLiteral("rgba(168,211,242,55)")
-                                                           : QStringLiteral("rgba(66,105,148,55)"),
-                                                      dark ? QStringLiteral("rgba(55,90,125,190)")
-                                                           : QStringLiteral("rgba(22,119,184,18)"),
-                                                      dark ? QStringLiteral("rgba(138,223,245,90)")
-                                                           : QStringLiteral("rgba(22,119,184,90)"),
-                                                      dark ? QStringLiteral("rgba(22,119,184,120)")
-                                                           : QStringLiteral("rgba(22,119,184,28)")));
     }
     if (m_batchBar)
         m_batchBar->applyTheme();
     if (m_songsAddAllToQueueBtn) {
         m_songsAddAllToQueueBtn->setIcon(Icons::renderNamed("MusicList", 18, secondaryIc));
         m_songsAddAllToQueueBtn->setIconSize(QSize(18, 18));
-        m_songsAddAllToQueueBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: %1;"
-            "  color: %2;"
-            "  border: 1px solid %3;"
-            "  border-radius: 10px;"
-            "  font-size: 13px;"
-            "  font-weight: 600;"
-            "  padding: 0 14px;"
-            "}"
-            "QPushButton:hover:enabled { background: %4; border-color: %5; }"
-            "QPushButton:pressed { background: %6; }"
-            "QPushButton:disabled { color: rgba(128,128,128,0.8); }")
-                                                   .arg(dark ? QStringLiteral("rgba(24,42,67,175)")
-                                                             : QStringLiteral("rgba(255,255,255,155)"),
-                                                        titleFg,
-                                                        dark ? QStringLiteral("rgba(168,211,242,55)")
-                                                             : QStringLiteral("rgba(66,105,148,55)"),
-                                                        dark ? QStringLiteral("rgba(55,90,125,190)")
-                                                             : QStringLiteral("rgba(22,119,184,18)"),
-                                                        dark ? QStringLiteral("rgba(138,223,245,90)")
-                                                             : QStringLiteral("rgba(22,119,184,90)"),
-                                                        dark ? QStringLiteral("rgba(22,119,184,120)")
-                                                             : QStringLiteral("rgba(22,119,184,28)")));
     }
 
     const QColor emptyIcon = dark ? QColor(244, 246, 255, 120) : QColor(33, 37, 41, 100);

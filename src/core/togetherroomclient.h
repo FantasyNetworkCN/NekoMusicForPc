@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/musicinfo.h"
 #include <QObject>
 #include <QList>
 #include <QVariantList>
@@ -31,6 +32,10 @@ public:
     QString roomUrl() const;
     QVariantMap roomState() const { return m_room; }
     QVariantMap playlist() const;
+    QVariantList playlistItems() const;
+    int currentItemIndex() const;
+    QVariantMap currentItem() const;
+    static MusicInfo musicInfoFromItem(const QVariantMap &item);
     QVariantMap playback() const;
     QVariantList members() const;
     QString currentEntryId() const;
@@ -91,6 +96,7 @@ private:
     QTimer *m_clockTimer = nullptr;
     QString m_roomToken;
     QVariantMap m_room;
+    mutable int m_lastItemIndex = -1;
     QString m_pendingCreatedUrl;
     bool m_connected = false;
     bool m_closing = false;

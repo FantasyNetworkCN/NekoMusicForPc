@@ -6,6 +6,8 @@
 #include "theme/theme.h"
 
 #include <QDir>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QFile>
 #include <QFileInfo>
 #include <QNetworkReply>
@@ -145,13 +147,13 @@ bool MusicDownloadManager::hasPendingDownloads() const
 
 QList<MusicInfo> MusicDownloadManager::pendingDownloads() const
 {
+    // 入队和开工时都已校验下载记录，展示排队状态不再逐首访问数据库和磁盘。
+    if (!m_busy || m_current.id <= 0)
+        return m_queue;
     QList<MusicInfo> list;
-    if (m_busy && m_current.id > 0 && !isDownloaded(m_current.id))
-        list.append(m_current);
-    for (const MusicInfo &queued : m_queue) {
-        if (!isDownloaded(queued.id))
-            list.append(queued);
-    }
+    list.reserve(m_queue.size() + 1);
+    list.append(m_current);
+    list.append(m_queue);
     return list;
 }
 
@@ -246,8 +248,11 @@ void MusicDownloadManager::abortCurrentTransfer()
         m_reply = nullptr;
     }
     // 临时文件由 QTemporaryFile 在失败或取消时自动清理。
-    delete m_file;
-    m_file = nullptr;
+    if (m_cacheCopy) {
+        m_cacheCopy->cancel();
+        m_cacheCopy = nullptr;
+    }
+    m_file.reset();
     m_progressReceived = 0;
     m_progressTotal = 0;
 }
@@ -265,7 +270,7 @@ void MusicDownloadManager::cancelDownload(int musicId)
         return;
 
     for (int i = 0; i < m_queue.size(); ++i) {
-        if (m_queue[i].id == musicId) {
+        if (m_queue.at(i).id == musicId) {
             m_queue.removeAt(i);
             emit downloadCancelled(musicId);
             emit downloadsChanged();
@@ -337,7 +342,7 @@ void MusicDownloadManager::finishCurrent(bool success, const QString &error)
 
 bool MusicDownloadManager::openTemporaryFile()
 {
-    m_file = new QTemporaryFile(downloadDir() + QStringLiteral("/neko-XXXXXX.part"), this);
+    m_file = std::make_shared<QTemporaryFile>(downloadDir() + QStringLiteral("/neko-XXXXXX.part"));
     if (m_file->open())
         return true;
     finishCurrent(false, QStringLiteral("无法创建下载文件：%1").arg(m_file->errorString()));
@@ -354,24 +359,56 @@ bool MusicDownloadManager::writeChunk(const QByteArray &data)
 
 void MusicDownloadManager::copyCachedToDownload(const QString &cachePath)
 {
-    QFile cache(cachePath);
-    if (!cache.open(QIODevice::ReadOnly)) {
-        finishCurrent(false, QStringLiteral("无法打开缓存：%1").arg(cache.errorString()));
-        return;
-    }
-    const qint64 size = cache.size();
-    if (!openTemporaryFile())
-        return;
-    while (!cache.atEnd()) {
-        const QByteArray chunk = cache.read(256 * 1024);
-        if (chunk.isEmpty()) {
-            finishCurrent(false, QStringLiteral("读取缓存失败：%1").arg(cache.errorString()));
+    struct CopyResult {
+        std::shared_ptr<QTemporaryFile> file;
+        qint64 size;
+        QString error;
+    };
+
+    auto *watcher = new QFutureWatcher<CopyResult>(this);
+    m_cacheCopy = watcher;
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        if (m_cacheCopy != watcher)
+            return;
+        m_cacheCopy = nullptr;
+        const auto result = watcher->result();
+        if (!result.file) {
+            finishCurrent(false, result.error);
             return;
         }
-        if (!writeChunk(chunk))
-            return;
-    }
-    finalizeDownload(size);
+        m_file = result.file;
+        m_file->moveToThread(thread());
+        finalizeDownload(result.size);
+    });
+
+    const QString pattern = downloadDir() + QStringLiteral("/neko-XXXXXX.part");
+    watcher->setFuture(QtConcurrent::run([cachePath, pattern](QPromise<CopyResult> &promise) {
+        auto fail = [&promise](const QString &reason) {
+            promise.addResult(CopyResult{nullptr, 0, reason});
+        };
+        QFile cache(cachePath);
+        if (!cache.open(QIODevice::ReadOnly))
+            return fail(QStringLiteral("无法打开缓存：%1").arg(cache.errorString()));
+        const qint64 size = cache.size();
+        auto file = std::make_shared<QTemporaryFile>(pattern);
+        if (!file->open())
+            return fail(QStringLiteral("无法创建下载文件：%1").arg(file->errorString()));
+        while (!cache.atEnd()) {
+            if (promise.isCanceled())
+                return;
+            const QByteArray chunk = cache.read(256 * 1024);
+            if (chunk.isEmpty())
+                return fail(QStringLiteral("读取缓存失败：%1").arg(cache.errorString()));
+            if (file->write(chunk) != chunk.size())
+                return fail(QStringLiteral("下载文件写入失败：%1").arg(file->errorString()));
+        }
+        if (!file->flush())
+            return fail(QStringLiteral("下载文件写入失败：%1").arg(file->errorString()));
+        // 成功后才把临时文件交给界面线程发布，取消或失败时自动回收。
+        file->moveToThread(nullptr);
+        promise.addResult(CopyResult{file, size, {}});
+    }));
 }
 
 void MusicDownloadManager::startNetworkDownload(const MusicInfo &music)

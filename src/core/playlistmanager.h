@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include "core/musicinfo.h"
 #include "core/shufflebag.h"
@@ -28,6 +29,7 @@ public:
     bool playNext(const MusicInfo& music);
     void replacePlaylist(const QList<MusicInfo>& musicList, int currentIndex = 0);
     void removeFromPlaylist(int localId);
+    int removeTracks(const QSet<int> &ids);
     void clearPlaylist();
     /** 刷新队列中的当前可播放状态；只改内存，不删除用户队列/歌单数据。 */
     void setPlayable(int musicId, bool playable);
@@ -63,8 +65,6 @@ private:
     ~PlaylistManager() = default;
     PlaylistManager(const PlaylistManager&) = delete;
     PlaylistManager& operator=(const PlaylistManager&) = delete;
-
-    int findIndexByLocalId(int localId) const;
 
     /** 当前队列的曲目稳定标识（去重、保序）。 */
     QStringList poolKeys() const;

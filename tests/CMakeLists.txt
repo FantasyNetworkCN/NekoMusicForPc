@@ -63,7 +63,7 @@ add_executable(NekoMusicDownloadTest
     "${PROJECT_SOURCE_DIR}/src/core/playlistdb.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/usermanager.cpp")
 target_include_directories(NekoMusicDownloadTest PRIVATE $<TARGET_PROPERTY:NekoMusic,INCLUDE_DIRECTORIES>)
-target_link_libraries(NekoMusicDownloadTest PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::Test)
+target_link_libraries(NekoMusicDownloadTest PRIVATE Qt6::Concurrent Qt6::Widgets Qt6::Network Qt6::Sql Qt6::Test)
 add_test(NAME music-download COMMAND NekoMusicDownloadTest)
 set_tests_properties(music-download PROPERTIES TIMEOUT 15)
 
@@ -112,6 +112,24 @@ target_link_libraries(NekoMusicDiscordPresenceTest PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Multimedia Qt6::Test)
 add_test(NAME discord-presence COMMAND NekoMusicDiscordPresenceTest)
 set_tests_properties(discord-presence PROPERTIES TIMEOUT 30)
+
+add_executable(NekoMusicResponsivenessTest
+    responsiveness.cpp
+    "${PROJECT_SOURCE_DIR}/src/core/covercache.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/i18n.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/legaltext.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/localmusicmeta.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/nekonetworkaccessmanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/playlistdb.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/playlistmanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/shufflebag.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/usermanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/theme/thememanager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/legaldialog.cpp")
+target_include_directories(NekoMusicResponsivenessTest PRIVATE $<TARGET_PROPERTY:NekoMusic,INCLUDE_DIRECTORIES>)
+target_link_libraries(NekoMusicResponsivenessTest PRIVATE Qt6::Multimedia Qt6::Concurrent Qt6::Widgets Qt6::Network Qt6::Sql Qt6::Test)
+add_test(NAME responsiveness COMMAND NekoMusicResponsivenessTest)
+set_tests_properties(responsiveness PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 20)
 
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui_smoke.cpp")
     return()

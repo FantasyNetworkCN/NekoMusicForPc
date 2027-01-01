@@ -43,7 +43,8 @@ public:
 
 private:
     void refreshDocumentState();
-    bool ensureDocuments();
+    void loadDocuments();
+    bool m_loading = false;
 
     QLabel *m_statusLabel = nullptr;
     QPushButton *m_retryBtn = nullptr;

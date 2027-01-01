@@ -11,7 +11,6 @@
 #include "theme/theme.h"
 
 #include <QApplication>
-#include <QEventLoop>
 #include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QGuiApplication>
@@ -66,15 +65,15 @@ QString scrollStyle(const AuthDialogChrome::Palette &p)
         .arg(QString::fromUtf8(Theme::kBorderGlass), p.accent);
 }
 
-QString primaryButtonStyle()
+QString primaryButtonStyle(const AuthDialogChrome::Palette &p)
 {
     return QStringLiteral(
-        "QPushButton {"
-        "  background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #8ADFF5, stop:1 #1677B8);"
-        "  color: #1a1625; border: none; border-radius: 10px;"
-        "  font-size: 14px; font-weight: 700; padding: 0 22px; }"
-        "QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #D4BFF0, stop:1 #B89AE8); }"
-        "QPushButton:disabled { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.4); }");
+        "QPushButton { background: %1; color: %2; border: 1px solid transparent; border-radius: 12px;"
+        "  font-size: 14px; font-weight: 600; padding: 0 22px; }"
+        "QPushButton:hover { background: %3; }"
+        "QPushButton:focus { border-color: %4; }"
+        "QPushButton:disabled { background: %5; color: %6; }")
+        .arg(p.accent, p.buttonText, p.accentHover, p.titleColor, p.cardBorder, p.bodyColor);
 }
 
 QString secondaryButtonStyle(const AuthDialogChrome::Palette &p)
@@ -94,8 +93,8 @@ QString linkButtonStyle(const AuthDialogChrome::Palette &p)
                "QPushButton { background: transparent; border: none; color: %1;"
                "  font-size: 13.5px; font-weight: 700; text-align: left; padding: 2px 0; }"
                "QPushButton:hover { color: %2; }"
-               "QPushButton:disabled { color: rgba(255, 255, 255, 0.35); }")
-        .arg(p.accent, p.accentHover);
+               "QPushButton:disabled { color: %3; }")
+        .arg(p.accent, p.accentHover, p.bodyColor);
 }
 
 /** HTML 转义。 */
@@ -355,12 +354,24 @@ bool documentsReady()
     return Legal::userAgreement().isValid() && Legal::privacyPolicy().isValid();
 }
 
-bool ensureDocumentsLoaded()
+void showDocument(QWidget *parent, LegalDocument (*document)())
 {
-    if (documentsReady())
-        return true;
-    Legal::refreshBlocking(8000);
-    return documentsReady();
+    auto show = [parent, document] {
+        auto *dialog = new LegalDialog(document(), parent);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    };
+    if (documentsReady()) {
+        show();
+        return;
+    }
+    Legal::refresh([parent, show](bool ok, const QString &) {
+        if (ok && documentsReady())
+            show();
+        else
+            QMessageBox::warning(parent, I18n::instance().tr(QStringLiteral("legalLoadFailedTitle")),
+                                 I18n::instance().tr(QStringLiteral("legalLoadFailed")));
+    }, parent);
 }
 
 } // namespace
@@ -440,7 +451,7 @@ LegalDialog::LegalDialog(const LegalDocument &document, QWidget *parent)
     auto *closeBtn = new QPushButton(I18n::instance().tr(QStringLiteral("close")), card);
     closeBtn->setFixedHeight(40);
     closeBtn->setCursor(Qt::PointingHandCursor);
-    closeBtn->setStyleSheet(primaryButtonStyle());
+    closeBtn->setStyleSheet(primaryButtonStyle(p));
     connect(closeBtn, &QPushButton::clicked, this, &QDialog::accept);
     buttonRow->addWidget(closeBtn);
     cardLay->addLayout(buttonRow);
@@ -453,26 +464,12 @@ LegalDialog::LegalDialog(const LegalDocument &document, QWidget *parent)
 
 void LegalDialog::showUserAgreement(QWidget *parent)
 {
-    if (!ensureDocumentsLoaded()) {
-        QMessageBox::warning(parent,
-                             I18n::instance().tr(QStringLiteral("legalLoadFailedTitle")),
-                             I18n::instance().tr(QStringLiteral("legalLoadFailed")));
-        return;
-    }
-    LegalDialog dlg(Legal::userAgreement(), parent);
-    dlg.exec();
+    showDocument(parent, Legal::userAgreement);
 }
 
 void LegalDialog::showPrivacyPolicy(QWidget *parent)
 {
-    if (!ensureDocumentsLoaded()) {
-        QMessageBox::warning(parent,
-                             I18n::instance().tr(QStringLiteral("legalLoadFailedTitle")),
-                             I18n::instance().tr(QStringLiteral("legalLoadFailed")));
-        return;
-    }
-    LegalDialog dlg(Legal::privacyPolicy(), parent);
-    dlg.exec();
+    showDocument(parent, Legal::privacyPolicy);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -515,10 +512,6 @@ LegalConsentDialog::LegalConsentDialog(QWidget *parent)
     m_agreementLink->setCursor(Qt::PointingHandCursor);
     m_agreementLink->setStyleSheet(linkButtonStyle(p));
     connect(m_agreementLink, &QPushButton::clicked, this, [this]() {
-        if (!ensureDocuments()) {
-            refreshDocumentState();
-            return;
-        }
         LegalDialog::showUserAgreement(this);
     });
     cardLay->addWidget(m_agreementLink);
@@ -528,29 +521,18 @@ LegalConsentDialog::LegalConsentDialog(QWidget *parent)
     m_privacyLink->setCursor(Qt::PointingHandCursor);
     m_privacyLink->setStyleSheet(linkButtonStyle(p));
     connect(m_privacyLink, &QPushButton::clicked, this, [this]() {
-        if (!ensureDocuments()) {
-            refreshDocumentState();
-            return;
-        }
         LegalDialog::showPrivacyPolicy(this);
     });
     cardLay->addWidget(m_privacyLink);
 
     m_statusLabel = new QLabel(card);
     m_statusLabel->setWordWrap(true);
-    m_statusLabel->setStyleSheet(
-        QStringLiteral("QLabel { color: #ffb3b3; font-size: 12.5px; }"));
     cardLay->addWidget(m_statusLabel);
 
     m_retryBtn = new QPushButton(I18n::instance().tr(QStringLiteral("legalRetry")), card);
     m_retryBtn->setCursor(Qt::PointingHandCursor);
     m_retryBtn->setStyleSheet(linkButtonStyle(p));
-    connect(m_retryBtn, &QPushButton::clicked, this, [this]() {
-        m_statusLabel->setText(I18n::instance().tr(QStringLiteral("legalLoading")));
-        QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-        ensureDocuments();
-        refreshDocumentState();
-    });
+    connect(m_retryBtn, &QPushButton::clicked, this, &LegalConsentDialog::loadDocuments);
     cardLay->addWidget(m_retryBtn);
 
     cardLay->addSpacing(6);
@@ -568,13 +550,10 @@ LegalConsentDialog::LegalConsentDialog(QWidget *parent)
     m_agreeBtn = new QPushButton(I18n::instance().tr(QStringLiteral("legalAgree")), card);
     m_agreeBtn->setFixedHeight(42);
     m_agreeBtn->setCursor(Qt::PointingHandCursor);
-    m_agreeBtn->setStyleSheet(primaryButtonStyle());
+    m_agreeBtn->setStyleSheet(primaryButtonStyle(p));
     connect(m_agreeBtn, &QPushButton::clicked, this, [this]() {
-        if (!ensureDocuments()) {
-            refreshDocumentState();
-            return;
-        }
-        accept();
+        if (documentsReady())
+            accept();
     });
     buttonRow->addWidget(m_agreeBtn, 1);
 
@@ -583,38 +562,40 @@ LegalConsentDialog::LegalConsentDialog(QWidget *parent)
     outer->addWidget(card);
 
     setFixedWidth(kConsentWidth);
-    refreshDocumentState();
-    centerOnScreen(this);
+    if (documentsReady())
+        refreshDocumentState();
+    else
+        loadDocuments();
 }
 
-bool LegalConsentDialog::ensureDocuments()
+void LegalConsentDialog::loadDocuments()
 {
-    if (documentsReady())
-        return true;
-    ensureDocumentsLoaded();
-    return documentsReady();
+    if (m_loading)
+        return;
+    m_loading = true;
+    refreshDocumentState();
+    Legal::refresh([this](bool ok, const QString &) {
+        m_loading = false;
+        refreshDocumentState();
+        // 本地文档丢失但用户已同意本次下发版本时，沿用原有同意状态。
+        if (ok && documentsReady() && Legal::hasAcceptedConsent())
+            accept();
+    }, this);
 }
 
 void LegalConsentDialog::refreshDocumentState()
 {
-    const bool ready = documentsReady();
-    if (m_statusLabel) {
-        m_statusLabel->setText(ready ? QString()
-                                     : I18n::instance().tr(QStringLiteral("legalLoadFailed")));
-        m_statusLabel->setVisible(!ready);
-    }
-    if (m_retryBtn) {
-        m_retryBtn->setVisible(!ready);
-    }
-    if (m_agreementLink) {
-        m_agreementLink->setEnabled(ready);
-    }
-    if (m_privacyLink) {
-        m_privacyLink->setEnabled(ready);
-    }
-    if (m_agreeBtn) {
-        m_agreeBtn->setEnabled(ready);
-    }
+    const bool ready = !m_loading && documentsReady();
+    const auto palette = AuthDialogChrome::currentPalette();
+    m_statusLabel->setStyleSheet(QStringLiteral("QLabel { color: %1; font-size: 13px; }")
+                                     .arg(m_loading ? palette.bodyColor : palette.msgColor));
+    m_statusLabel->setText(I18n::instance().tr(m_loading ? QStringLiteral("legalLoading")
+                                                         : QStringLiteral("legalLoadFailed")));
+    m_statusLabel->setVisible(!ready);
+    m_retryBtn->setVisible(!ready && !m_loading);
+    m_agreementLink->setEnabled(ready);
+    m_privacyLink->setEnabled(ready);
+    m_agreeBtn->setEnabled(ready);
     adjustSize();
     centerOnScreen(this);
 }

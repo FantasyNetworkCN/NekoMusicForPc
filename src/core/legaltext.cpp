@@ -10,7 +10,6 @@
 
 #include <QDateTime>
 #include <QDir>
-#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -194,45 +193,21 @@ void refresh(std::function<void(bool ok, const QString &message)> cb, QObject *p
     QNetworkRequest request(documentsUrl());
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     QNetworkReply *reply = nam->get(request);
-    QObject::connect(reply, &QNetworkReply::finished, reply, [reply, nam, cb]() {
-        const QByteArray bytes = reply->readAll();
+    QTimer::singleShot(8000, reply, [reply]() {
+        if (reply->isRunning())
+            reply->abort();
+    });
+    QObject::connect(reply, &QNetworkReply::finished, reply, [reply, nam, cb, base = Theme::apiBase()] {
+        const QByteArray bytes = reply->isReadable() ? reply->readAll() : QByteArray();
         const bool ok = reply->error() == QNetworkReply::NoError;
         const QString error = ok ? QString() : reply->errorString();
         reply->deleteLater();
         nam->deleteLater();
         QString parseError;
-        const bool parsed = ok && handleResponseBytes(bytes, &parseError);
+        const bool parsed = ok && base == Theme::apiBase() && handleResponseBytes(bytes, &parseError);
         if (cb)
             cb(parsed, parsed ? QString() : (parseError.isEmpty() ? error : parseError));
     });
-}
-
-bool refreshBlocking(int timeoutMs)
-{
-    NekoNetworkAccessManager nam;
-    QNetworkRequest request(documentsUrl());
-    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
-    QNetworkReply *reply = nam.get(request);
-
-    QEventLoop loop;
-    QTimer timer;
-    timer.setSingleShot(true);
-    QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    timer.start(qMax(500, timeoutMs));
-    loop.exec();
-
-    if (!reply->isFinished()) {
-        reply->abort();
-        reply->deleteLater();
-        return false;
-    }
-    const bool httpOk = reply->error() == QNetworkReply::NoError;
-    const QByteArray bytes = reply->readAll();
-    reply->deleteLater();
-    if (!httpOk)
-        return false;
-    return handleResponseBytes(bytes);
 }
 
 LegalDocument userAgreement()

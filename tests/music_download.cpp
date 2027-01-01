@@ -56,10 +56,19 @@ public:
         manager.m_current = track;
         manager.m_busy = true;
         manager.copyCachedToDownload(cache.fileName());
+        check(completed.isEmpty(), "缓存复制异步完成");
+        check(QTest::qWaitFor([&] { return !manager.hasPendingDownloads(); }, 3000), "缓存复制已完成");
         const QString saved = db.getDownloadFilePath(track.id);
         check(completed.size() == 1 && failed.isEmpty() && saved.endsWith(".flac")
                   && read(saved) == audio && read(cache.fileName()) == audio,
               "缓存下载保留原缓存及完整音频，缺省专辑和封面可写入下载表");
+
+        manager.m_current = track;
+        manager.m_current.id = 904;
+        manager.m_busy = true;
+        manager.copyCachedToDownload(cache.fileName());
+        manager.cancelDownload(904);
+        check(!manager.isDownloaded(904) && !manager.hasPendingDownloads(), "复制中取消不会发布下载文件");
 
         // 使用本地响应走实际网络回调，避免访问线上接口。
         QTcpServer server;
@@ -103,6 +112,7 @@ public:
         manager.m_current = track;
         manager.m_busy = true;
         manager.copyCachedToDownload(cache.fileName());
+        check(QTest::qWaitFor([&] { return !manager.hasPendingDownloads(); }, 3000), "等待只读数据库写入结果");
         check(query.exec("PRAGMA query_only=OFF"), "恢复临时数据库写入");
         check(failed.size() == 3 && completed.size() == 2 && !manager.isDownloaded(track.id)
                   && failed.last().at(1).toString().contains(directory)

@@ -3,9 +3,9 @@
 #include <QImage>
 #include <QPixmap>
 #include <QStringList>
-#include <QAudioOutput>
 #include <QDir>
-#include <QEventLoop>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
@@ -268,35 +268,10 @@ QString cacheEmbeddedCover(const QImage &image, const QString &sourcePath)
     return QUrl::fromLocalFile(imagePath).toString();
 }
 
-QImage embeddedCoverForFile(const QString &path, QMediaMetaData *metadata)
+static QImage embeddedCover(const QMediaMetaData &metadata)
 {
-    if (!metadata)
-        return {};
-
-    QMediaPlayer player;
-    QEventLoop loop;
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    timeout.setInterval(1500);
-    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-    QObject::connect(&player, &QMediaPlayer::metaDataChanged, &loop, [&]() {
-        *metadata = player.metaData();
-        const auto value = metadata->value(QMediaMetaData::CoverArtImage);
-        if (value.isValid() || metadata->value(QMediaMetaData::ThumbnailImage).isValid())
-            loop.quit();
-    });
-    QObject::connect(&player, &QMediaPlayer::mediaStatusChanged, &loop,
-                     [&](QMediaPlayer::MediaStatus status) {
-                         if (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::InvalidMedia)
-                             loop.quit();
-                     });
-    player.setSource(QUrl::fromLocalFile(path));
-    timeout.start();
-    loop.exec();
-    *metadata = player.metaData();
-
-    const QVariant cover = metadata->value(QMediaMetaData::CoverArtImage);
-    const QVariant thumbnail = metadata->value(QMediaMetaData::ThumbnailImage);
+    const QVariant cover = metadata.value(QMediaMetaData::CoverArtImage);
+    const QVariant thumbnail = metadata.value(QMediaMetaData::ThumbnailImage);
     const QVariant value = cover.isValid() ? cover : thumbnail;
     if (value.canConvert<QImage>())
         return value.value<QImage>();
@@ -305,12 +280,15 @@ QImage embeddedCoverForFile(const QString &path, QMediaMetaData *metadata)
     return {};
 }
 
-MusicInfo probeAndBuildInfo(const QString &filePath)
+void probeAndBuildInfo(const QString &filePath, QObject *context,
+                       std::function<void(const MusicInfo &)> callback)
 {
     MusicInfo info;
     const QString path = resolvePath(filePath);
-    if (path.isEmpty())
-        return info;
+    if (path.isEmpty()) {
+        callback(info);
+        return;
+    }
 
     info.localPath = path;
     info.id = stableLocalTrackId(path);
@@ -325,17 +303,47 @@ MusicInfo probeAndBuildInfo(const QString &filePath)
         info.title = base;
     }
 
-    QMediaMetaData metadata;
-    const QImage embeddedCover = embeddedCoverForFile(path, &metadata);
-    if (!metadata.stringValue(QMediaMetaData::Title).isEmpty())
-        info.title = metadata.stringValue(QMediaMetaData::Title);
-    if (!metadata.stringValue(QMediaMetaData::Author).isEmpty())
-        info.artist = metadata.stringValue(QMediaMetaData::Author);
-    if (!metadata.stringValue(QMediaMetaData::AlbumTitle).isEmpty())
+    auto *player = new QMediaPlayer(context);
+    auto *timeout = new QTimer(player);
+    timeout->setSingleShot(true);
+    // 只在播放器所属线程读取元数据。用同一个单次定时器合并完成通知和超时。
+    QObject::connect(timeout, &QTimer::timeout, context, [player, context, info, callback]() mutable {
+        const auto metadata = player->metaData();
+        info.duration = durationSeconds(metadata, *player);
+        player->deleteLater();
+        const auto title = metadata.stringValue(QMediaMetaData::Title);
+        const auto author = metadata.stringValue(QMediaMetaData::Author);
+        if (!title.isEmpty())
+            info.title = title;
+        if (!author.isEmpty())
+            info.artist = author;
         info.album = metadata.stringValue(QMediaMetaData::AlbumTitle);
-    info.coverUrl = cacheEmbeddedCover(embeddedCover, path);
-
-    return info;
+        const QImage cover = embeddedCover(metadata);
+        if (cover.isNull()) {
+            callback(info);
+            return;
+        }
+        auto *watcher = new QFutureWatcher<QString>(context);
+        QObject::connect(watcher, &QFutureWatcherBase::finished, context, [watcher, info, callback]() mutable {
+            info.coverUrl = watcher->result();
+            watcher->deleteLater();
+            callback(info);
+        });
+        watcher->setFuture(QtConcurrent::run(cacheEmbeddedCover, cover, info.localPath));
+    });
+    QObject::connect(player, &QMediaPlayer::mediaStatusChanged, timeout,
+                     [timeout](QMediaPlayer::MediaStatus status) {
+        if (timeout->isActive() && (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::InvalidMedia))
+            timeout->start(0);
+    });
+    QObject::connect(player, &QMediaPlayer::metaDataChanged, timeout, [player, timeout] {
+        const auto metadata = player->metaData();
+        if (timeout->isActive() && (metadata.value(QMediaMetaData::CoverArtImage).isValid()
+                                    || metadata.value(QMediaMetaData::ThumbnailImage).isValid()))
+            timeout->start(0);
+    });
+    timeout->start(1500);
+    player->setSource(QUrl::fromLocalFile(path));
 }
 
 } // namespace LocalMusic

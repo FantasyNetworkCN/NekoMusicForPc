@@ -4,6 +4,8 @@
 #include "ui/songmenubuilder.h"
 #include "ui/toast.h"
 #include "core/playlistmanager.h"
+#include "core/togetherroomclient.h"
+#include <utility>
 #include "core/landevicemanager.h"
 #include "core/musicdownloadmanager.h"
 #include "core/i18n.h"
@@ -534,11 +536,7 @@ PlaylistPanel::PlaylistPanel(QWidget *parent)
     connect(&LanDeviceManager::instance(), &LanDeviceManager::remoteQueueChanged,
             this, &PlaylistPanel::refreshRemoteQueue);
 
-    m_lastPlaylistSize = PlaylistManager::instance().count();
-    m_displayPlaylist = PlaylistManager::instance().playlist();
-    m_displayCurrentIndex = PlaylistManager::instance().currentIndex();
     refreshDevices();
-    refresh();
 }
 
 /** 收藏缓存变化后刷新行状态（菜单里的收藏项文案/图标按它决定） */
@@ -554,12 +552,19 @@ void PlaylistPanel::refreshFavoriteDisplay()
 /** 把某一行绑定到卡片（含批量模式状态回灌） */
 void PlaylistPanel::bindRowCard(PlaylistItemCard *card, int row)
 {
-    if (!card || row < 0 || row >= m_displayPlaylist.size())
+    if (!card || row < 0 || row >= displayCount())
         return;
 
-    const MusicInfo &info = m_displayPlaylist[row];
-    const QString entryId =
-        m_togetherView && row < m_togetherEntryIds.size() ? m_togetherEntryIds.at(row) : QString();
+    // 一起听只转换视口及缓冲区里的曲目，避免打开抽屉时解析数万条数据。
+    MusicInfo info;
+    QString entryId;
+    if (m_togetherView) {
+        const auto item = m_togetherItems.at(row).toMap();
+        info = TogetherRoomClient::musicInfoFromItem(item);
+        entryId = item.value(QStringLiteral("entryId")).toString();
+    } else {
+        info = m_displayPlaylist.at(row);
+    }
     card->bind(info, row, row == m_displayCurrentIndex, entryId);
     card->setReadOnly(m_remoteView);
     card->setMenuVisible(!m_togetherView);
@@ -630,7 +635,7 @@ void PlaylistPanel::showSongMenu(const MusicInfo &info, const QPoint &globalPos)
     if (onToggleFavorite)
         handlers.toggleFavorite = [this, info]() { onToggleFavorite(info); };
     handlers.toggleQueue = [info]() {
-        // PlaylistManager::removeFromPlaylist 内部按 music id 匹配（见 findIndexByLocalId）
+        // PlaylistManager::removeFromPlaylist 内部按 music id 匹配
         PlaylistManager::instance().removeFromPlaylist(info.id);
     };
     if (onDownload)
@@ -653,7 +658,7 @@ QList<MusicInfo> PlaylistPanel::batchSelectedSongs() const
     if (m_batchSelectedIds.isEmpty())
         return picked;
     picked.reserve(m_batchSelectedIds.size());
-    for (const MusicInfo &song : m_displayPlaylist) {
+    for (const MusicInfo &song : std::as_const(m_displayPlaylist)) {
         if (m_batchSelectedIds.contains(song.id))
             picked.append(song);
     }
@@ -690,7 +695,7 @@ QList<SongContextMenuPopup::Entry> PlaylistPanel::buildBatchMenuEntries()
         const bool selectAll = m_batchSelectedIds.size() < m_displayPlaylist.size();
         m_batchSelectedIds.clear();
         if (selectAll) {
-            for (const MusicInfo &song : m_displayPlaylist)
+            for (const MusicInfo &song : std::as_const(m_displayPlaylist))
                 m_batchSelectedIds.insert(song.id);
         }
         m_rowBatchChecked.clear();
@@ -880,21 +885,17 @@ void PlaylistPanel::exitBatchMode()
         m_actionStack->setCurrentWidget(m_actionRow);
 }
 
-/** 批量移出播放队列：本地操作，按序移除后收尾一次 Toast；执行完自动退出批量模式 */
 void PlaylistPanel::removeSelectedFromQueue()
 {
-    const QList<MusicInfo> picked = batchSelectedSongs();
-    if (picked.isEmpty())
+    if (m_remoteView || m_togetherView || m_batchSelectedIds.isEmpty())
         return;
 
-    auto &manager = PlaylistManager::instance();
-    for (const MusicInfo &info : picked)
-        manager.removeFromPlaylist(info.id); // 内部按 music id 匹配
-
-    Toast::show(this, I18n::instance().tr(QStringLiteral("batchQueueRemoved")).arg(picked.size()),
-                Toast::Success);
+    const QSet<int> ids = m_batchSelectedIds;
     exitBatchMode();
-    refresh();
+    const int removed = PlaylistManager::instance().removeTracks(ids);
+    if (removed)
+        Toast::show(this, I18n::instance().tr(QStringLiteral("batchQueueRemoved")).arg(removed),
+                    Toast::Success);
 }
 
 void PlaylistPanel::setFullPlayerMode(bool on)
@@ -1168,26 +1169,31 @@ void PlaylistPanel::updateFooterButtonIcons()
     }
 }
 
+int PlaylistPanel::displayCount() const
+{
+    return m_togetherView ? m_togetherItems.size() : m_displayPlaylist.size();
+}
+
 void PlaylistPanel::updateCountLabel()
 {
     if (m_countLabel) {
         if (m_togetherView) {
             m_countLabel->setText(
                 QStringLiteral("%1 首 · %2")
-                    .arg(m_displayPlaylist.size())
+                    .arg(displayCount())
                     .arg(m_togetherConnected ? QStringLiteral("实时同步")
                                              : QStringLiteral("正在重连")));
         } else {
             m_countLabel->setText(
                 I18n::instance().tr(QStringLiteral("playlistSongCount"))
-                    .arg(m_displayPlaylist.size()));
+                    .arg(displayCount()));
         }
     }
 }
 
 void PlaylistPanel::syncContainerHeight()
 {
-    const int count = m_displayPlaylist.size();
+    const int count = displayCount();
     const int contentH = count > 0
         ? kListPad * 2 + count * kPlaylistRowStride - kPlaylistRowSpacing
         : 0;
@@ -1206,7 +1212,7 @@ void PlaylistPanel::clearAllCards()
 
 void PlaylistPanel::updateVisibleRows()
 {
-    const int count = m_displayPlaylist.size();
+    const int count = displayCount();
     if (count <= 0 || !m_scroll)
         return;
 
@@ -1239,6 +1245,10 @@ void PlaylistPanel::updateVisibleRows()
 
 void PlaylistPanel::refresh()
 {
+    // 抽屉关闭时无需解析房间列表、构建卡片或下载封面，打开时统一同步。
+    if (isHidden() && !m_drawerOpen)
+        return;
+
     int scrollPos = 0;
     if (m_scroll)
         scrollPos = m_scroll->verticalScrollBar()->value();
@@ -1247,35 +1257,7 @@ void PlaylistPanel::refresh()
         && !LanDeviceManager::instance().selectedDeviceId().isEmpty();
     if (m_togetherView) {
         m_displayPlaylist.clear();
-        m_togetherEntryIds.clear();
-        m_togetherCurrentEntryId =
-            m_togetherPlaylist.value(QStringLiteral("currentEntryId")).toString();
-        const QVariantList items = m_togetherPlaylist.value(QStringLiteral("items")).toList();
-        for (const QVariant &value : items) {
-            const QVariantMap item = value.toMap();
-            const QVariantMap track = item.value(QStringLiteral("track")).toMap();
-            MusicInfo info;
-            info.id = track.value(QStringLiteral("id")).toInt();
-            info.title = track.value(QStringLiteral("title")).toString();
-            info.artist = track.value(QStringLiteral("artist")).toString();
-            info.album = track.value(QStringLiteral("album")).toString();
-            info.duration = track.value(QStringLiteral("duration")).toInt();
-            if (info.id > 0) {
-                info.coverUrl = QString::fromUtf8("%1/api/music/cover/%2")
-                                    .arg(QString::fromUtf8(Theme::kApiBase))
-                                    .arg(info.id);
-            }
-            const QString entryId = item.value(QStringLiteral("entryId")).toString();
-            m_togetherEntryIds.append(entryId);
-            m_displayPlaylist.append(info);
-        }
-        m_displayCurrentIndex = -1;
-        for (int i = 0; i < m_togetherEntryIds.size(); ++i) {
-            if (m_togetherEntryIds.at(i) == m_togetherCurrentEntryId) {
-                m_displayCurrentIndex = i;
-                break;
-            }
-        }
+        m_displayCurrentIndex = m_togetherIndex;
     } else if (m_remoteView) {
         m_displayPlaylist = LanDeviceManager::instance().remoteQueue().items;
         m_displayCurrentIndex = LanDeviceManager::instance().remoteQueue().currentIndex;
@@ -1284,21 +1266,21 @@ void PlaylistPanel::refresh()
         m_displayCurrentIndex = PlaylistManager::instance().currentIndex();
     }
 
-    const int count = m_displayPlaylist.size();
+    const int count = displayCount();
 
     // 队列增删后：把已经不在队列里的选中项丢掉，避免「已选 N 首」把看不见的曲目也算进去
-    {
+    if (!m_batchSelectedIds.isEmpty()) {
         QSet<int> valid;
         valid.reserve(count);
-        for (const MusicInfo &song : m_displayPlaylist)
+        for (const MusicInfo &song : std::as_const(m_displayPlaylist))
             valid.insert(song.id);
         const int before = m_batchSelectedIds.size();
         m_batchSelectedIds.intersect(valid);
-        m_rowBatchChecked.clear();
         if (m_batchSelectedIds.size() != before)
             refreshBatchBar();
     }
 
+    m_rowBatchChecked.clear();
     updateCountLabel();
     updateFooterButtonIcons();
     applyTogetherHeader();
@@ -1316,7 +1298,6 @@ void PlaylistPanel::refresh()
 
     if (count == 0) {
         clearAllCards();
-        m_lastPlaylistSize = 0;
         m_listContainer->setMinimumHeight(0);
         if (m_emptyLabel) {
             const bool dark = Theme::ThemeManager::instance().isDarkMode();
@@ -1337,7 +1318,6 @@ void PlaylistPanel::refresh()
         m_emptyLabel->hide();
 
     clearAllCards();
-    m_lastPlaylistSize = count;
 
     syncContainerHeight();
     updateVisibleRows();
@@ -1397,12 +1377,13 @@ void PlaylistPanel::refreshRemoteQueue()
         refresh();
 }
 
-void PlaylistPanel::setTogetherState(bool active, const QVariantMap &playlist, bool connected)
+void PlaylistPanel::setTogetherState(bool active, const QVariantList &items, int currentIndex, bool connected)
 {
     const bool changed = m_togetherView != active;
     m_togetherView = active;
     m_togetherConnected = connected;
-    m_togetherPlaylist = active ? playlist : QVariantMap();
+    m_togetherItems = items;
+    m_togetherIndex = currentIndex;
     if (changed)
         exitBatchMode();
     applyTogetherHeader();
@@ -1484,6 +1465,7 @@ void PlaylistPanel::openDrawer()
         m_slideAnim = nullptr;
     }
 
+    m_drawerOpen = true;
     refresh();
     scrollToCurrent();
 
@@ -1492,7 +1474,6 @@ void PlaylistPanel::openDrawer()
     show();
     raise();
 
-    m_drawerOpen = true;
     const QRect end(host->width() - kDrawerWidth, 0, kDrawerWidth, h);
     const QRect start(host->width(), 0, kDrawerWidth, h);
 

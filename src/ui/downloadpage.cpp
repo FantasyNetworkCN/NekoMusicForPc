@@ -69,10 +69,9 @@ DownloadPage::DownloadPage(QWidget *parent)
             });
     connect(&mgr, &MusicDownloadManager::downloadCancelled, this, [this](int) {
         Toast::show(this, I18n::instance().tr(QStringLiteral("downloadCancelled")), Toast::Info);
-        refresh();
     });
     connect(&mgr, &MusicDownloadManager::downloadProgress, this, [this](int, qint64, qint64) {
-        if (m_activeTab == Tab::Downloading && m_songList)
+        if (isVisible() && m_activeTab == Tab::Downloading && m_songList)
             m_songList->refreshDownloadProgress();
     });
 }
@@ -95,9 +94,11 @@ void DownloadPage::setupUi()
     titleLay->setAlignment(Qt::AlignBottom);
 
     m_titleLbl = new QLabel(I18n::instance().tr(QStringLiteral("downloadManage")), titleRow);
+    m_titleLbl->setObjectName(QStringLiteral("listHeading"));
     titleLay->addWidget(m_titleLbl);
 
     m_countLbl = new QLabel(titleRow);
+    m_countLbl->setObjectName(QStringLiteral("listCount"));
     titleLay->addWidget(m_countLbl);
     titleLay->addStretch();
     headerLay->addWidget(titleRow);
@@ -105,8 +106,8 @@ void DownloadPage::setupUi()
     m_tabBar = new QWidget(m_header);
     m_tabBar->setObjectName(QStringLiteral("downloadTabBar"));
     auto *tabLay = new QHBoxLayout(m_tabBar);
-    tabLay->setContentsMargins(0, 0, 0, 0);
-    tabLay->setSpacing(0);
+    tabLay->setContentsMargins(4, 4, 4, 4);
+    tabLay->setSpacing(3);
 
     auto *tabGroup = new QButtonGroup(this);
     tabGroup->setExclusive(true);
@@ -124,12 +125,12 @@ void DownloadPage::setupUi()
     m_tabCompleted->setFixedHeight(32);
     tabGroup->addButton(m_tabCompleted);
     tabLay->addWidget(m_tabCompleted);
-    tabLay->addStretch();
+
 
     m_tabDownloading->setChecked(true);
     connect(m_tabDownloading, &QPushButton::clicked, this, [this]() { setActiveTab(Tab::Downloading); });
     connect(m_tabCompleted, &QPushButton::clicked, this, [this]() { setActiveTab(Tab::Completed); });
-    headerLay->addWidget(m_tabBar);
+    headerLay->addWidget(m_tabBar, 0, Qt::AlignLeft);
 
     m_failures = new QListWidget(m_header);
     m_failures->setMaximumHeight(72);
@@ -138,6 +139,7 @@ void DownloadPage::setupUi()
     headerLay->addWidget(m_failures);
 
     m_statusHintLbl = new QLabel(m_header);
+    m_statusHintLbl->setObjectName(QStringLiteral("listHint"));
     m_statusHintLbl->hide();
     headerLay->addWidget(m_statusHintLbl);
 
@@ -149,6 +151,7 @@ void DownloadPage::setupUi()
     menuLay->setSpacing(12);
 
     m_playBtn = new QPushButton(I18n::instance().tr(QStringLiteral("play")), menuRow);
+    m_playBtn->setObjectName(QStringLiteral("listPlay"));
     m_playBtn->setCursor(Qt::PointingHandCursor);
     m_playBtn->setFixedHeight(40);
     connect(m_playBtn, &QPushButton::clicked, this, [this]() {
@@ -159,6 +162,7 @@ void DownloadPage::setupUi()
     menuLay->addWidget(m_playBtn);
 
     m_moreBtn = new QPushButton(menuRow);
+    m_moreBtn->setObjectName(QStringLiteral("listIcon"));
     m_moreBtn->setFixedSize(40, 40);
     m_moreBtn->setCursor(Qt::PointingHandCursor);
     m_moreBtn->setFlat(true);
@@ -201,6 +205,7 @@ void DownloadPage::setupUi()
     m_emptyIcon->hide();
     emptyLay->addWidget(m_emptyIcon);
     m_statusLabel = new QLabel(m_emptyWrap);
+    m_statusLabel->setObjectName(QStringLiteral("listStatus"));
     m_statusLabel->setAlignment(Qt::AlignCenter);
     m_statusLabel->hide();
     emptyLay->addWidget(m_statusLabel);
@@ -211,8 +216,6 @@ void DownloadPage::setupUi()
     setupBatchBar();
 
     applyPageStyle();
-    m_pendingDownloads = MusicDownloadManager::instance().pendingDownloads();
-    loadCompletedDownloads();
     setActiveTab(Tab::Downloading);
 }
 
@@ -448,84 +451,19 @@ void DownloadPage::loadCompletedDownloads()
 void DownloadPage::applyPageStyle()
 {
     const bool dark = Theme::ThemeManager::instance().isDarkMode();
-    const QString titleFg = dark ? QString::fromUtf8(Theme::kTextMain) : QStringLiteral("#182B45");
-    const QString metaFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.72)");
-    const QString statusFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.55)");
-    const QString tabBg = dark ? QStringLiteral("#223149") : QStringLiteral("#E9F0F8");
-    const QString tabSelBg = dark ? QStringLiteral("#3a3a3a") : QStringLiteral("#ffffff");
-
-    if (m_titleLbl) {
-        m_titleLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 30px; font-weight: 700; color: %1; }").arg(titleFg));
-    }
-    if (m_countLbl) {
-        m_countLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 15px; font-weight: 400; color: %1; padding-bottom: 2px; }")
-                                      .arg(metaFg));
-    }
-    if (m_statusHintLbl) {
-        m_statusHintLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 13px; color: %1; }").arg(metaFg));
-    }
-
-    const QString tabStyle = QStringLiteral(
-        "QPushButton {"
-        "  background: transparent;"
-        "  border: none;"
-        "  border-radius: 8px;"
-        "  color: %1;"
-        "  font-size: 14px;"
-        "  font-weight: 500;"
-        "  padding: 0 16px;"
-        "}"
-        "QPushButton:checked {"
-        "  background: %2;"
-        "  color: %3;"
-        "}"
-        "QPushButton:hover:!checked { color: %3; }")
-                                .arg(metaFg, tabSelBg, titleFg);
-    if (m_tabBar) {
-        m_tabBar->setStyleSheet(QStringLiteral("QWidget#downloadTabBar { background: %1; border-radius: 10px; }")
-                                    .arg(tabBg));
-    }
-    if (m_tabDownloading)
-        m_tabDownloading->setStyleSheet(tabStyle);
-    if (m_tabCompleted)
-        m_tabCompleted->setStyleSheet(tabStyle);
 
     if (m_playBtn) {
-        m_playBtn->setIcon(Icons::renderNamed("Play", 18, QColor(255, 255, 255)));
+        m_playBtn->setIcon(Icons::renderNamed("Play", 18, Theme::ThemeManager::instance().primaryButtonText()));
         m_playBtn->setIconSize(QSize(18, 18));
-        m_playBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: #1677B8;"
-            "  color: #ffffff;"
-            "  border: none;"
-            "  border-radius: 20px;"
-            "  font-size: 14px;"
-            "  font-weight: 500;"
-            "  padding: 0 20px;"
-            "}"
-            "QPushButton:hover { background: #218CC8; }"
-            "QPushButton:disabled { background: rgba(22, 119, 184,0.35); color: rgba(255,255,255,0.6); }"));
     }
 
-    const QString secondaryBg = dark ? QStringLiteral("#223149") : QStringLiteral("#E9F0F8");
     if (m_moreBtn) {
         const QColor moreIc = dark ? QColor(244, 246, 255, 200) : QColor(33, 37, 41, 200);
         m_moreBtn->setIcon(Icons::renderNamed("More", 20, moreIc));
         m_moreBtn->setIconSize(QSize(20, 20));
-        m_moreBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; border: none; border-radius: 20px; }"
-            "QPushButton:hover { background: rgba(22, 119, 184,0.15); }").arg(secondaryBg));
     }
     if (m_batchBar)
         m_batchBar->applyTheme();
-
-    if (m_statusLabel) {
-        m_statusLabel->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 14px; color: %1; padding: 60px 24px; }").arg(statusFg));
-    }
 
     if (m_songList)
         m_songList->applyTheme();
@@ -551,6 +489,9 @@ void DownloadPage::retranslate()
 
 void DownloadPage::refresh()
 {
+    // 页面重新显示时由 showEvent 获取最新数据。
+    if (!isVisible())
+        return;
     m_pendingDownloads = MusicDownloadManager::instance().pendingDownloads();
     loadCompletedDownloads();
     updateTabLabels();

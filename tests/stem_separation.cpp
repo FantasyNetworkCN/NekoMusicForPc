@@ -64,12 +64,57 @@ class StemTest : public QObject
     Q_OBJECT
 
 private slots:
+    void slowStreamAndCancellation();
     void masterVolumeFollowsEngine();
     void cachedJobWithOnlyDone();
     void followsTracksAndRestoresPreference();
     void cachedChunksFollowTrackChanges();
     void reportsHttpErrorBody();
 };
+
+void StemTest::slowStreamAndCancellation()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QUrl url(QStringLiteral("http://127.0.0.1:%1/test.wav").arg(server.serverPort()));
+    PlayerEngine engine;
+    auto *player = engine.findChild<QMediaPlayer *>();
+    QVERIFY(player);
+    QSignalSpy errors(&engine, &PlayerEngine::mediaError);
+    // 服务端也跑在主线程，若挂载时同步等待首包，测试将无法处理请求。
+    engine.play(url);
+    QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1500);
+    auto *stalled = server.nextPendingConnection();
+    QTRY_VERIFY(stalled->bytesAvailable() > 0);
+    QVERIFY(stalled->readAll().contains("User-Agent: NekoMusic-PC/"));
+    QVERIFY(!player->sourceDevice());
+    engine.stop();
+    QTRY_COMPARE_WITH_TIMEOUT(stalled->state(), QAbstractSocket::UnconnectedState, 1500);
+
+    engine.play(url);
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *next = server.nextPendingConnection();
+    QTRY_VERIFY(next->bytesAvailable() > 0);
+    const auto data = trackFixture();
+    next->write("HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: "
+                + QByteArray::number(data.size()) + "\r\nConnection: close\r\n\r\n" + data.left(1024));
+    QTest::qWait(60);
+    QVERIFY(!player->sourceDevice());
+    next->write(data.mid(1024));
+    next->disconnectFromHost();
+    QTRY_VERIFY(player->sourceDevice());
+    QTRY_VERIFY(engine.duration() > 0);
+    QCOMPARE(errors.size(), 0);
+    engine.stop();
+    // 连续切源，覆盖网络线程尚未创建请求就被取消的路径。
+    for (int i = 0; i < 8; ++i) {
+        engine.play(url);
+        engine.stop();
+    }
+    QTest::qWait(100);
+    QCOMPARE(errors.size(), 0);
+    QCOMPARE(engine.playbackState(), PlayerEngine::Stopped);
+}
 
 void StemTest::masterVolumeFollowsEngine()
 {

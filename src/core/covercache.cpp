@@ -21,6 +21,7 @@
 #include <QNetworkRequest>
 #include <QBuffer>
 #include <QImageReader>
+#include <QSaveFile>
 
 namespace {
 
@@ -76,31 +77,30 @@ void constrainReaderSize(QImageReader &reader)
     reader.setScaledSize(sz);
 }
 
-QPixmap readCoverPixmap(QIODevice *device)
+QImage readCoverImage(QIODevice *device)
 {
     QImageReader reader(device);
     reader.setAutoTransform(true);
     reader.setDecideFormatFromContent(true);
     constrainReaderSize(reader);
-    const QImage image = reader.read();
-    return image.isNull() ? QPixmap() : QPixmap::fromImage(image);
+    return reader.read();
 }
 
-QPixmap loadCoverPixmap(const QString &path)
+QImage loadCoverImage(const QString &path)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    return readCoverPixmap(&file);
+    return readCoverImage(&file);
 }
 
-QPixmap loadCoverPixmapFromData(const QByteArray &data)
+QImage loadCoverImageFromData(const QByteArray &data)
 {
     QBuffer buffer;
     buffer.setData(data);
     if (!buffer.open(QIODevice::ReadOnly))
         return {};
-    return readCoverPixmap(&buffer);
+    return readCoverImage(&buffer);
 }
 
 } // namespace
@@ -114,6 +114,12 @@ CoverCache *CoverCache::instance()
 CoverCache::CoverCache(QObject *parent) : QObject(parent)
 {
     m_nam.setTransferTimeout(10000);
+    // 同一队列串行读写和清理，避免清空缓存后旧任务又写回文件。
+    m_workers.setMaxThreadCount(1);
+#ifndef Q_OS_LINUX
+    m_cacheDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+                 + QStringLiteral("/nekomusic-cache/covers/");
+#endif
 }
 
 QString CoverCache::musicIdFromCoverUrl(const QString &coverUrl)
@@ -184,194 +190,125 @@ QString CoverCache::resolveCoverUrl(const QString &rawUrl)
     return base + QLatin1Char('/') + u;
 }
 
-QString CoverCache::cacheDir() const
-{
-#ifndef Q_OS_LINUX
-    if (!m_cacheDirInitialized) {
-        QString base = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-        m_cacheDir = base + QStringLiteral("/nekomusic-cache/covers");
-        m_cacheDirInitialized = true;
-    }
-    return m_cacheDir;
-#else
-    return {};
-#endif
-}
-
-#ifdef Q_OS_LINUX
-
-qint64 CoverCache::pixmapBytes(const QPixmap &pixmap)
-{
-    if (pixmap.isNull())
-        return 0;
-    return qint64(pixmap.width()) * pixmap.height() * 4;
-}
-
-QPixmap CoverCache::getLinuxMem(const QString &musicId) const
-{
-    if (musicId.isEmpty() || !m_linuxMemCache.contains(musicId))
-        return {};
-    m_linuxMemLru.removeAll(musicId);
-    m_linuxMemLru.append(musicId);
-    return m_linuxMemCache.value(musicId);
-}
-
-void CoverCache::setLinuxMem(const QString &musicId, const QPixmap &pixmap)
-{
-    if (musicId.isEmpty() || pixmap.isNull())
-        return;
-
-    if (m_linuxMemCache.contains(musicId)) {
-        m_linuxMemBytes -= pixmapBytes(m_linuxMemCache.value(musicId));
-        m_linuxMemLru.removeAll(musicId);
-    }
-
-    m_linuxMemCache.insert(musicId, pixmap);
-    m_linuxMemLru.append(musicId);
-    m_linuxMemBytes += pixmapBytes(pixmap);
-    trimLinuxMemCache();
-}
-
-void CoverCache::trimLinuxMemCache()
-{
-    while (m_linuxMemBytes > kLinuxCoverMemLimitBytes && !m_linuxMemLru.isEmpty()) {
-        const QString oldest = m_linuxMemLru.takeFirst();
-        const QPixmap removed = m_linuxMemCache.take(oldest);
-        m_linuxMemBytes -= pixmapBytes(removed);
-    }
-}
-
-#endif
-
-void CoverCache::ensureCacheDir() const
-{
-#ifndef Q_OS_LINUX
-    QDir dir;
-    dir.mkpath(cacheDir());
-#endif
-}
-
 QPixmap CoverCache::get(const QString &musicId) const
 {
-    const QString cacheKey = safeCacheKey(musicId);
-    if (cacheKey.isEmpty()) return QPixmap();
-#ifdef Q_OS_LINUX
-    return getLinuxMem(cacheKey);
-#else
-    QString path = cacheDir() + QLatin1Char('/') + cacheKey + QStringLiteral(".jpg");
-    if (QFile::exists(path)) {
-        QPixmap pix = loadCoverPixmap(path);
-        if (!pix.isNull()) return pix;
-        QFile::remove(path);
-    }
-    return QPixmap();
-#endif
+    const QPixmap *hit = m_memory.object(safeCacheKey(musicId));
+    return hit ? *hit : QPixmap();
 }
 
 void CoverCache::set(const QString &musicId, const QPixmap &pixmap)
 {
-    const QString cacheKey = safeCacheKey(musicId);
-    if (cacheKey.isEmpty() || pixmap.isNull()) return;
-#ifdef Q_OS_LINUX
-    setLinuxMem(cacheKey, pixmap);
-#else
-    ensureCacheDir();
-    QString path = cacheDir() + QLatin1Char('/') + cacheKey + QStringLiteral(".jpg");
-    pixmap.save(path, "JPEG", 85);
-#endif
+    const QString key = safeCacheKey(musicId);
+    if (key.isEmpty() || pixmap.isNull())
+        return;
+    m_memory.insert(key, new QPixmap(pixmap), qint64(pixmap.width()) * pixmap.height() * 4);
+    if (m_cacheDir.isEmpty())
+        return;
+
+    m_workers.start([dir = m_cacheDir, key, image = pixmap.toImage()] {
+        if (!QDir().mkpath(dir))
+            return;
+        QSaveFile file(dir + key + QStringLiteral(".jpg"));
+        if (file.open(QIODevice::WriteOnly) && image.save(&file, "JPEG", 85))
+            file.commit();
+    });
+}
+
+void CoverCache::decode(const QString &key, const QString &path, const QByteArray &bytes,
+                        const QString &fallbackUrl)
+{
+    // 后台只操作 QImage，QPixmap 和信号始终由界面线程处理。
+    m_workers.start([this, key, path, bytes, fallbackUrl, generation = m_generation] {
+        const QImage image = path.isEmpty() ? loadCoverImageFromData(bytes) : loadCoverImage(path);
+        QMetaObject::invokeMethod(this, [this, key, image, fallbackUrl, generation] {
+            if (generation != m_generation)
+                return;
+            if (image.isNull() && !fallbackUrl.isEmpty()) {
+                download(key, fallbackUrl);
+                return;
+            }
+            m_inFlight.remove(key);
+            if (image.isNull()) {
+                qWarning() << "[CoverCache] 封面解码失败" << key;
+                return;
+            }
+            const QPixmap pixmap = QPixmap::fromImage(image);
+            if (fallbackUrl.isEmpty())
+                set(key, pixmap);
+            else
+                m_memory.insert(key, new QPixmap(pixmap), image.sizeInBytes());
+            emit coverLoaded(key, pixmap);
+        }, Qt::QueuedConnection);
+    });
 }
 
 void CoverCache::fetchCover(const QString &musicId, const QString &coverUrl)
 {
-    const QString absolute = resolveCoverUrl(coverUrl);
-    if (absolute.isEmpty())
+    const QString url = resolveCoverUrl(coverUrl);
+    if (url.isEmpty())
         return;
-    const QString providedKey = safeCacheKey(musicId);
-    const QString cacheKey = providedKey.isEmpty() ? musicIdFromCoverUrl(absolute) : providedKey;
-    if (cacheKey.isEmpty())
+    QString key = safeCacheKey(musicId);
+    if (key.isEmpty())
+        key = musicIdFromCoverUrl(url);
+    if (key.isEmpty() || m_inFlight.contains(key))
         return;
-
-    const QString resourcePath = resourcePathFromUrl(absolute);
-    if (!resourcePath.isEmpty()) {
-        QPixmap pix = loadCoverPixmap(resourcePath);
-        if (!pix.isNull()) {
-            set(cacheKey, pix);
-            emit coverLoaded(cacheKey, pix);
-        } else {
-            qWarning() << "[CoverCache] failed to load resource cover:" << absolute;
-        }
-        return;
-    }
-
-    if (absolute.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) {
-        QPixmap pix = loadCoverPixmap(QUrl(absolute).toLocalFile());
-        if (!pix.isNull()) {
-            set(cacheKey, pix);
-            emit coverLoaded(cacheKey, pix);
-        } else {
-            qWarning() << "[CoverCache] failed to load local cover:" << absolute;
-        }
-        return;
-    }
-
-    QPixmap cached = get(cacheKey);
+    const QPixmap cached = get(key);
     if (!cached.isNull()) {
-        emit coverLoaded(cacheKey, cached);
+        emit coverLoaded(key, cached);
         return;
     }
 
-    if (m_inFlight.contains(cacheKey))
-        return;
+    m_inFlight.insert(key, nullptr);
+    const QString resource = resourcePathFromUrl(url);
+    if (!resource.isEmpty())
+        decode(key, resource, {});
+    else if (url.startsWith(QLatin1String("file:"), Qt::CaseInsensitive))
+        decode(key, QUrl(url).toLocalFile(), {});
+    else if (!m_cacheDir.isEmpty())
+        decode(key, m_cacheDir + key + QStringLiteral(".jpg"), {}, url);
+    else
+        download(key, url);
+}
 
-    QNetworkRequest req;
-    req.setUrl(QUrl(absolute));
+void CoverCache::download(const QString &key, const QString &url)
+{
+    QNetworkRequest req{QUrl(url)};
     req.setTransferTimeout(10000);
     req.setRawHeader("Accept", "image/png,image/jpeg,image/jpg,image/gif,image/bmp,image/svg+xml,image/*;q=0.8,*/*;q=0.5");
     QNetworkReply *reply = m_nam.get(req);
-    m_inFlight.insert(cacheKey, reply);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, cacheKey, absolute]() {
-        m_inFlight.remove(cacheKey);
+    m_inFlight.insert(key, reply);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, key]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
-            qWarning() << "[CoverCache] cover request failed:" << absolute << reply->errorString();
+            m_inFlight.remove(key);
+            qWarning() << "[CoverCache] 请求封面失败" << key << reply->errorString();
             return;
         }
-
-        const QByteArray data = reply->readAll();
-        QPixmap pix = loadCoverPixmapFromData(data);
-        if (!pix.isNull()) {
-            set(cacheKey, pix);
-            emit coverLoaded(cacheKey, pix);
-        } else {
-            qWarning() << "[CoverCache] failed to decode cover:" << absolute
-                       << "content-type:" << reply->header(QNetworkRequest::ContentTypeHeader).toString()
-                       << "bytes:" << data.size();
-        }
+        m_inFlight.insert(key, nullptr);
+        decode(key, {}, reply->readAll());
     });
 }
 
 void CoverCache::clear()
 {
-    const QList<QNetworkReply *> reps = m_inFlight.values();
+    ++m_generation;
+    m_workers.clear();
+    m_memory.clear();
+    const auto requests = m_inFlight;
     m_inFlight.clear();
-    for (QNetworkReply *reply : reps) {
+    for (QNetworkReply *reply : requests) {
         if (reply) {
-            reply->disconnect();
+            reply->disconnect(this);
             reply->abort();
             reply->deleteLater();
         }
     }
-
-#ifdef Q_OS_LINUX
-    m_linuxMemCache.clear();
-    m_linuxMemLru.clear();
-    m_linuxMemBytes = 0;
-#else
-    ensureCacheDir();
-    QDir dir(cacheDir());
-    const auto entries = dir.entryInfoList({QStringLiteral("*.jpg")}, QDir::Files);
-    for (const auto &entry : entries) {
-        QFile::remove(entry.absoluteFilePath());
+    if (!m_cacheDir.isEmpty()) {
+        m_workers.start([dir = m_cacheDir] {
+            const QDir cache(dir);
+            const auto files = cache.entryList({QStringLiteral("*.jpg")}, QDir::Files);
+            for (const auto &name : files)
+                QFile::remove(cache.filePath(name));
+        });
     }
-#endif
 }

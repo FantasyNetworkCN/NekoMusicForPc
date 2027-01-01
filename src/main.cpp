@@ -12,6 +12,7 @@
 #include <QLocalSocket>
 #include <QLocalServer>
 #include <QTimer>
+#include <QThreadPool>
 #include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QDir>
@@ -131,9 +132,8 @@ static QString runAndCapture(const QString &program, const QStringList &argument
  * <p>系统包里的 desktop 文件可能来自旧版本；这里同时刷新用户级 desktop 文件、MIME 数据库和默认
  * 协议关联。只在没有默认处理器时设置默认值，避免覆盖用户自行选择的处理器。</p>
  */
-static void ensureLinuxUrlHandler()
+static void ensureLinuxUrlHandler(const QString &appPath)
 {
-    const QString appPath = QCoreApplication::applicationFilePath();
     const bool installedLocation = appPath == QStringLiteral("/opt/Neko歌姬计划/NekoMusic")
             || appPath.startsWith(QStringLiteral("/usr/bin/"))
             || appPath.startsWith(QStringLiteral("/usr/local/bin/"));
@@ -349,7 +349,9 @@ int main(int argc, char *argv[])
     CrashHandler::install();
 
 #ifdef Q_OS_LINUX
-    ensureLinuxUrlHandler();
+    QThreadPool::globalInstance()->start([path = app.applicationFilePath()] {
+        ensureLinuxUrlHandler(path);
+    });
 #endif
 
     // 加载用户设置
@@ -367,22 +369,17 @@ int main(int argc, char *argv[])
         qWarning() << "[i18n] 语言表缺键" << missingI18nKeys.size() << "个:" << missingI18nKeys;
     }
 
-    // 法律文档：启动时先读本地缓存；首次同意前若缓存不可用则同步拉取一次。
+    // 缓存缺失时立即显示同意窗口，窗口负责加载和重试。
     Legal::initialize();
     const bool legalReady = Legal::userAgreement().isValid() && Legal::privacyPolicy().isValid();
-    if (!legalReady && !Legal::refreshBlocking(8000))
-        qWarning() << "NekoMusic: 无法加载隐私政策与用户协议，首次同意弹窗将提供重试。";
-
-    // 首次启动或法律文档版本变化：须先阅读并同意用户协议与隐私政策，否则退出
-    if (!Legal::hasAcceptedConsent()) {
+    if (!legalReady || !Legal::hasAcceptedConsent()) {
         LegalConsentDialog consentDialog;
         if (consentDialog.exec() != QDialog::Accepted)
             return 0;
         Legal::acceptConsent();
     }
-
-    // 非阻塞刷新：失败继续使用本地缓存（或刚同步到的内容）。
-    Legal::refresh(nullptr, &app);
+    if (legalReady)
+        Legal::refresh(nullptr, &app);
 
     // 启动阶段计时：定位首屏到底慢在哪一步
     QElapsedTimer bootTimer;

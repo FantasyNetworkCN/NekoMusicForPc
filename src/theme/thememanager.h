@@ -6,6 +6,7 @@
  */
 
 #include <QObject>
+#include <QColor>
 #include <QSettings>
 
 namespace Theme
@@ -30,6 +31,7 @@ public:
     
     QString currentStyleSheet() const;
     bool isDarkMode() const;
+    QColor primaryButtonText() const;
 
 signals:
     void themeChanged(ThemeMode mode);

@@ -8,6 +8,7 @@
 #include "ui/scrollareafix.h"
 
 #include <QScrollArea>
+#include <utility>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -166,7 +167,7 @@ void SongListWidget::setupUi()
     m_header->setObjectName(QStringLiteral("songListHeader"));
     m_header->setFixedHeight(kHeaderHeight);
     auto *hdrLay = new QHBoxLayout(m_header);
-    hdrLay->setContentsMargins(12, 8, 12, 8);
+    hdrLay->setContentsMargins(12, 4, 12, 4);
     hdrLay->setSpacing(0);
 
     m_hdrNum = new QLabel(QStringLiteral("#"), m_header);
@@ -235,15 +236,24 @@ void SongListWidget::setupUi()
         connect(bar, &QScrollBar::rangeChanged, this, [this]() { updateEdgeFade(); });
     }
 
-    m_scrollCurrentBtn = new QPushButton(this);
-    m_scrollCurrentBtn->setFixedSize(42, 42);
+    // 利用表头中封面对应的留白，使定位操作始终可用且不遮挡行尾菜单。
+    auto *navigation = new QHBoxLayout(titleGap);
+    navigation->setContentsMargins(0, 0, 0, 0);
+    navigation->setSpacing(2);
+    navigation->setAlignment(Qt::AlignLeft);
+    m_scrollCurrentBtn = new QPushButton(titleGap);
+    m_scrollCurrentBtn->setObjectName(QStringLiteral("songListCurrent"));
+    m_scrollCurrentBtn->setFixedSize(30, 30);
+    navigation->addWidget(m_scrollCurrentBtn);
     m_scrollCurrentBtn->setCursor(Qt::PointingHandCursor);
     m_scrollCurrentBtn->setFlat(true);
     m_scrollCurrentBtn->hide();
     connect(m_scrollCurrentBtn, &QPushButton::clicked, this, &SongListWidget::scrollToPlaying);
 
-    m_scrollTopBtn = new QPushButton(this);
-    m_scrollTopBtn->setFixedSize(42, 42);
+    m_scrollTopBtn = new QPushButton(titleGap);
+    m_scrollTopBtn->setObjectName(QStringLiteral("songListTop"));
+    m_scrollTopBtn->setFixedSize(30, 30);
+    navigation->addWidget(m_scrollTopBtn);
     m_scrollTopBtn->setCursor(Qt::PointingHandCursor);
     m_scrollTopBtn->setFlat(true);
     m_scrollTopBtn->hide();
@@ -263,6 +273,7 @@ void SongListWidget::setupUi()
             m_scrollCurrentBtn->setVisible(hasCurrentPlaying());
     });
 
+    retranslate();
     applyTheme();
 }
 
@@ -277,6 +288,8 @@ void SongListWidget::refreshFavoriteDisplay()
 
 void SongListWidget::refreshDownloadDisplay()
 {
+    if (!isVisible())
+        return;
     for (auto it = m_rowCards.constBegin(); it != m_rowCards.constEnd(); ++it) {
         SongCardWidget *card = it.value();
         const bool downloaded = isDownloaded ? isDownloaded(card->info().id) : false;
@@ -304,6 +317,8 @@ void SongListWidget::setDownloadTaskMode(bool enabled)
     for (SongCardWidget *card : m_cardPool)
         card->setDownloadTaskMode(enabled);
     updateVisibleRows();
+    if (enabled)
+        refreshDownloadProgress();
 }
 
 void SongListWidget::refreshDownloadProgress()
@@ -365,7 +380,7 @@ QList<MusicInfo> SongListWidget::batchSelectedSongs() const
     if (m_batchSelectedIds.isEmpty())
         return picked;
     picked.reserve(m_batchSelectedIds.size());
-    for (const MusicInfo &song : m_songs) {
+    for (const MusicInfo &song : std::as_const(m_songs)) {
         if (m_batchSelectedIds.contains(song.id))
             picked.append(song);
     }
@@ -383,7 +398,7 @@ void SongListWidget::setBatchSelectAll(bool selectAll)
         pruneBatchSelection();
     m_batchSelectedIds.clear();
     if (selectAll) {
-        for (const MusicInfo &song : m_songs)
+        for (const MusicInfo &song : std::as_const(m_songs))
             m_batchSelectedIds.insert(song.id);
     }
     m_rowBatchChecked.clear();
@@ -424,7 +439,7 @@ void SongListWidget::pruneBatchSelection()
         return;
     QSet<int> valid;
     valid.reserve(m_songs.size());
-    for (const MusicInfo &song : m_songs)
+    for (const MusicInfo &song : std::as_const(m_songs))
         valid.insert(song.id);
     m_batchSelectedIds.intersect(valid);
 }
@@ -440,7 +455,7 @@ void SongListWidget::rebuildCurrentRowCache()
     if (m_currentId < 0)
         return;
     for (int i = 0; i < m_songs.size(); ++i) {
-        if (m_songs[i].id == m_currentId) {
+        if (m_songs.at(i).id == m_currentId) {
             m_currentRowInList = i;
             return;
         }
@@ -463,6 +478,7 @@ void SongListWidget::setSongs(const QList<MusicInfo> &songs)
 
     m_songs = songs;
     rebuildCurrentRowCache();
+    m_scrollCurrentBtn->setVisible(hasCurrentPlaying());
 
     // 列表内容被整批替换（切页 / 刷新 / 过滤）时，选中集合里已经不存在的曲目要丢掉，
     // 否则「已选 N 首」会把看不见的曲目也算进去。
@@ -473,6 +489,8 @@ void SongListWidget::setSongs(const QList<MusicInfo> &songs)
         emit batchSelectionChanged(m_batchSelectedIds.size());
 
     syncContainerHeight();
+    if (!isVisible())
+        return;
     if (songs.size() > 40)
         scheduleVisibleUpdate();
     else
@@ -493,6 +511,8 @@ void SongListWidget::setCurrentPlayingId(int musicId)
 
 void SongListWidget::setPlaybackPaused(bool paused)
 {
+    if (m_paused == paused)
+        return;
     m_paused = paused;
     refreshPlayingState();
 }
@@ -510,57 +530,11 @@ void SongListWidget::refreshPlayingState()
 void SongListWidget::applyTheme()
 {
     const bool dark = Theme::ThemeManager::instance().isDarkMode();
-    const QString hdrFg = dark ? QString::fromUtf8(Theme::kTextMuted) : QStringLiteral("rgba(33,37,41,0.55)");
-    const QString hdrStyle = QStringLiteral(
-        "QLabel { font-size: 13px; font-weight: 700; color: %1; opacity: 0.6; }").arg(hdrFg);
-
-    for (QLabel *lbl : {m_hdrNum, m_hdrTitle, m_hdrAlbum, m_hdrActions, m_hdrDuration}) {
-        if (lbl)
-            lbl->setStyleSheet(hdrStyle);
-    }
-
-    if (m_header) {
-        m_header->setStyleSheet(QStringLiteral(
-            "QWidget#songListHeader { background: transparent; border: 1px solid transparent; }"));
-    }
-
-    const QString floatBtn = QStringLiteral(
-        "QPushButton {"
-        "  background: %1;"
-        "  border: 1px solid rgba(22, 119, 184,0.28);"
-        "  border-radius: 21px;"
-        "}"
-        "QPushButton:hover { background: %2; }")
-                                 .arg(dark ? QStringLiteral("#223149") : QStringLiteral("#ffffff"),
-                                      dark ? QStringLiteral("#333333") : QStringLiteral("#f5f5f5"));
-    const QColor floatIc = dark ? QColor(244, 246, 255, 210) : QColor(33, 37, 41, 210);
-    if (m_scrollCurrentBtn) {
-        m_scrollCurrentBtn->setIcon(Icons::renderNamed("Location", 22, floatIc));
-        m_scrollCurrentBtn->setIconSize(QSize(22, 22));
-        m_scrollCurrentBtn->setStyleSheet(floatBtn);
-    }
-    if (m_scrollTopBtn) {
-        m_scrollTopBtn->setIcon(Icons::renderNamed("Up", 22, floatIc));
-        m_scrollTopBtn->setIconSize(QSize(22, 22));
-        m_scrollTopBtn->setStyleSheet(floatBtn);
-    }
-
-    if (m_scroll) {
-        m_scroll->setStyleSheet(QStringLiteral(
-            "QScrollArea#favoritesSongScroll { border: none; background: transparent; }"
-            "QScrollBar:vertical { width: 6px; background: transparent; margin: 2px 0; }"
-            "QScrollBar::handle:vertical { background: rgba(22, 119, 184,%1); border-radius: 3px; min-height: 40px; }"
-            "QScrollBar::handle:vertical:hover { background: rgba(22, 119, 184,%2); }"
-            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
-            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }")
-                                    .arg(dark ? 70 : 82)
-                                    .arg(dark ? 108 : 125));
-    }
-
-    if (m_container) {
-        m_container->setStyleSheet(QStringLiteral(
-            "QWidget#songListContainer { background: transparent; }"));
-    }
+    const QColor icon = dark ? QColor("#8ADFF5") : QColor("#1677B8");
+    m_scrollCurrentBtn->setIcon(Icons::renderNamed("Location", 18, icon));
+    m_scrollCurrentBtn->setIconSize(QSize(18, 18));
+    m_scrollTopBtn->setIcon(Icons::renderNamed("Up", 18, icon));
+    m_scrollTopBtn->setIconSize(QSize(18, 18));
 
     for (SongCardWidget *card : m_rowCards)
         card->applyTheme();
@@ -597,6 +571,10 @@ void SongListWidget::updateHeaderColumnWidths()
 void SongListWidget::retranslate()
 {
     auto &i18n = I18n::instance();
+    m_scrollTopBtn->setToolTip(i18n.tr(QStringLiteral("scrollToTop")));
+    m_scrollTopBtn->setAccessibleName(m_scrollTopBtn->toolTip());
+    m_scrollCurrentBtn->setToolTip(i18n.tr(QStringLiteral("scrollToCurrentPlay")));
+    m_scrollCurrentBtn->setAccessibleName(m_scrollCurrentBtn->toolTip());
     if (m_hdrNum) {
         m_hdrNum->setText(m_listDisplayMode == ListDisplayMode::HotRanking
                               ? i18n.tr(QStringLiteral("listColRank"))
@@ -696,8 +674,11 @@ void SongListWidget::updateEdgeFade()
 void SongListWidget::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    refreshDownloadDisplay();
     syncContainerHeight();
     updateVisibleRows();
+    if (m_downloadTaskMode)
+        refreshDownloadProgress();
     updateEdgeFade();
     QTimer::singleShot(0, this, [this]() {
         syncContainerHeight();
@@ -712,13 +693,6 @@ void SongListWidget::resizeEvent(QResizeEvent *event)
     syncContainerHeight();
     scheduleVisibleUpdate();
     updateEdgeFade();
-
-    const int right = width() - 52;
-    const int bottom = height() - 100;
-    if (m_scrollCurrentBtn)
-        m_scrollCurrentBtn->move(right, bottom - 50);
-    if (m_scrollTopBtn)
-        m_scrollTopBtn->move(right, bottom);
 }
 
 void SongListWidget::syncContainerHeight()
@@ -798,14 +772,12 @@ void SongListWidget::releaseCard(SongCardWidget *card)
 void SongListWidget::updateVisibleRows()
 {
     const int count = m_songs.size();
-    if (count <= 0 || !m_scroll)
+    if (count <= 0 || !m_scroll || !isVisible())
         return;
 
     const int viewW = m_scroll->viewport() ? m_scroll->viewport()->width() : 0;
-    if (viewW <= 80) {
-        scheduleVisibleUpdate();
+    if (viewW <= 80)
         return;
-    }
 
     const int scrollY = m_scroll->verticalScrollBar()->value();
     const int viewH = m_scroll->viewport()->height();
@@ -824,41 +796,38 @@ void SongListWidget::updateVisibleRows()
 
     const int w = viewW;
     for (int row = first; row <= last; ++row) {
-        const MusicInfo &song = m_songs[row];
-        SongCardWidget *card = m_rowCards.value(row, nullptr);
-        const bool isNew = !card;
-        if (isNew) {
-            card = acquireCard();
-            card->setParent(m_container);
-            m_rowCards[row] = card;
-            card->onActivate = onSongActivate;
-            card->onPlayNext = onSongPlayNext;
-            // 页面未接管右键菜单时，统一使用设计稿的菜单（收藏 / 播放队列 / 下载）
-            card->onContextMenu = [this](const MusicInfo &info, const QPoint &pos) {
-                if (onSongContextMenu) {
-                    onSongContextMenu(info, pos);
-                    return;
-                }
-                showStandardContextMenu(info, pos);
-            };
-            card->onUnfavorite = onUnfavorite;
-            card->onDownload = onDownload;
-            card->onCancelDownload = onCancelDownload;
-            card->onTogglePlayPause = onTogglePlayPause;
-            card->onBatchToggle = [this](const MusicInfo &info) { toggleBatchSelection(info); };
-            card->setRemoveMode(m_removeMode);
-            card->setShowDownloadButton(m_showDownloadActions);
-            card->setDownloadTaskMode(m_downloadTaskMode);
-            card->setBatchMode(m_batchMode);
-            card->setDisplayMode(static_cast<SongCardWidget::DisplayMode>(m_listDisplayMode));
+        // 数据替换会清空行池映射，已绑定的行滚动时只需跟随视口宽度。
+        if (auto *existing = m_rowCards.value(row)) {
+            if (existing->width() != w)
+                existing->setFixedWidth(w);
+            continue;
         }
-
-        const bool songChanged = isNew || card->info().id != song.id;
+        const MusicInfo &song = m_songs.at(row);
+        SongCardWidget *card = acquireCard();
+        m_rowCards[row] = card;
+        card->onActivate = onSongActivate;
+        card->onPlayNext = onSongPlayNext;
+        // 页面未接管右键菜单时，统一使用设计稿的菜单（收藏 / 播放队列 / 下载）
+        card->onContextMenu = [this](const MusicInfo &info, const QPoint &pos) {
+            if (onSongContextMenu) {
+                onSongContextMenu(info, pos);
+                return;
+            }
+            showStandardContextMenu(info, pos);
+        };
+        card->onUnfavorite = onUnfavorite;
+        card->onDownload = onDownload;
+        card->onCancelDownload = onCancelDownload;
+        card->onTogglePlayPause = onTogglePlayPause;
+        card->onBatchToggle = [this](const MusicInfo &info) { toggleBatchSelection(info); };
+        card->setRemoveMode(m_removeMode);
+        card->setShowDownloadButton(m_showDownloadActions);
+        card->setDownloadTaskMode(m_downloadTaskMode);
+        card->setBatchMode(m_batchMode);
+        card->setDisplayMode(static_cast<SongCardWidget::DisplayMode>(m_listDisplayMode));
         card->bind(song, row);
-        if (songChanged) {
-            card->setFavorited(isFavorited ? isFavorited(song.id) : false);
-            card->setDownloaded(isDownloaded ? isDownloaded(song.id) : false);
-        }
+        card->setFavorited(isFavorited && isFavorited(song.id));
+        card->setDownloaded(isDownloaded && isDownloaded(song.id));
         // 行被回收复用后选中态必须按 music_id 重新回灌，否则滚动会把选中态带错行
         if (m_batchMode || m_rowBatchChecked.contains(row)) {
             const bool checked = m_batchSelectedIds.contains(song.id);

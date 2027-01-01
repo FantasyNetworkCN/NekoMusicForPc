@@ -298,6 +298,7 @@ void MusicListPage::setupUi()
     titleLay->setAlignment(Qt::AlignVCenter);
 
     m_backBtn = new QPushButton(titleRow);
+    m_backBtn->setObjectName(QStringLiteral("listIcon"));
     m_backBtn->setFixedSize(40, 40);
     m_backBtn->setCursor(Qt::PointingHandCursor);
     m_backBtn->setFlat(true);
@@ -316,6 +317,7 @@ void MusicListPage::setupUi()
     titleLineLay->setAlignment(Qt::AlignBottom);
 
     m_titleLbl = new QLabel(pageTitle(), titleLine);
+    m_titleLbl->setObjectName(QStringLiteral("listHeading"));
     titleLineLay->addWidget(m_titleLbl);
 
     m_countLbl = new QLabel(titleLine);
@@ -326,6 +328,7 @@ void MusicListPage::setupUi()
     textLay->addWidget(titleLine);
 
     m_descLbl = new QLabel(pageDesc(), textCol);
+    m_descLbl->setObjectName(QStringLiteral("listSubtitle"));
     m_descLbl->setWordWrap(true);
     textLay->addWidget(m_descLbl);
 
@@ -341,6 +344,7 @@ void MusicListPage::setupUi()
     menuLay->setSpacing(12);
 
     m_playAllBtn = new QPushButton(I18n::instance().tr("playAll"), menuRow);
+    m_playAllBtn->setObjectName(QStringLiteral("listPlay"));
     m_playAllBtn->setCursor(Qt::PointingHandCursor);
     m_playAllBtn->setFixedHeight(40);
     connect(m_playAllBtn, &QPushButton::clicked, this, [this]() {
@@ -350,6 +354,7 @@ void MusicListPage::setupUi()
     menuLay->addWidget(m_playAllBtn);
 
     m_moreBtn = new QPushButton(menuRow);
+    m_moreBtn->setObjectName(QStringLiteral("listIcon"));
     m_moreBtn->setFixedSize(40, 40);
     m_moreBtn->setCursor(Qt::PointingHandCursor);
     m_moreBtn->setFlat(true);
@@ -389,6 +394,7 @@ void MusicListPage::setupUi()
     m_emptyIcon->hide();
     emptyLay->addWidget(m_emptyIcon);
     m_statusLabel = new QLabel(m_emptyWrap);
+    m_statusLabel->setObjectName(QStringLiteral("listStatus"));
     m_statusLabel->setAlignment(Qt::AlignCenter);
     m_statusLabel->setWordWrap(true);
     m_statusLabel->hide();
@@ -575,68 +581,26 @@ QString MusicListPage::pageDesc() const
 void MusicListPage::applyPageStyle()
 {
     const bool dark = Theme::ThemeManager::instance().isDarkMode();
-    const QString titleFg = dark ? QString::fromUtf8(Theme::kTextMain) : QStringLiteral("#182B45");
-    const QString metaFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.72)");
-    const QString statusFg = dark ? QString::fromUtf8(Theme::kTextSub) : QStringLiteral("rgba(33,37,41,0.55)");
-
-    if (m_titleLbl) {
-        m_titleLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 30px; font-weight: 700; color: %1; }").arg(titleFg));
-    }
-    if (m_descLbl) {
-        m_descLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 14px; color: %1; }").arg(metaFg));
-    }
-    if (m_countLbl) {
-        m_countLbl->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 15px; font-weight: 400; color: %1; padding-bottom: 2px; }")
-                                      .arg(metaFg));
-    }
 
     if (m_backBtn) {
-        const QString backBg = dark ? QStringLiteral("#223149") : QStringLiteral("#E9F0F8");
         const QColor backIc = dark ? QColor(244, 246, 255, 210) : QColor(33, 37, 41, 210);
-        m_backBtn->setIcon(Icons::renderNamed("SkipPrev", 20, backIc));
+        m_backBtn->setIcon(Icons::renderNamed("NavigateBefore", 20, backIc));
         m_backBtn->setIconSize(QSize(20, 20));
-        m_backBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; border: none; border-radius: 20px; }"
-            "QPushButton:hover { background: rgba(22, 119, 184,0.15); }")
-                                     .arg(backBg));
+        m_backBtn->setToolTip(I18n::instance().tr(QStringLiteral("back")));
     }
 
     if (m_playAllBtn) {
-        m_playAllBtn->setIcon(Icons::renderNamed("Play", 18, QColor(255, 255, 255)));
+        m_playAllBtn->setIcon(Icons::renderNamed("Play", 18, Theme::ThemeManager::instance().primaryButtonText()));
         m_playAllBtn->setIconSize(QSize(18, 18));
-        m_playAllBtn->setStyleSheet(QStringLiteral(
-            "QPushButton {"
-            "  background: #1677B8;"
-            "  color: #ffffff;"
-            "  border: none;"
-            "  border-radius: 20px;"
-            "  font-size: 14px;"
-            "  font-weight: 500;"
-            "  padding: 0 20px;"
-            "}"
-            "QPushButton:hover { background: #218CC8; }"
-            "QPushButton:disabled { background: rgba(22, 119, 184,0.35); color: rgba(255,255,255,0.6); }"));
     }
 
-    const QString secondaryBg = dark ? QStringLiteral("#223149") : QStringLiteral("#E9F0F8");
     const QColor secondaryIc = dark ? QColor(244, 246, 255, 200) : QColor(33, 37, 41, 200);
     if (m_moreBtn) {
         m_moreBtn->setIcon(Icons::renderNamed("More", 20, secondaryIc));
         m_moreBtn->setIconSize(QSize(20, 20));
-        m_moreBtn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; border: none; border-radius: 20px; }"
-            "QPushButton:hover { background: rgba(22, 119, 184,0.15); }").arg(secondaryBg));
     }
     if (m_batchBar)
         m_batchBar->applyTheme();
-
-    if (m_statusLabel) {
-        m_statusLabel->setStyleSheet(QStringLiteral(
-            "QLabel { font-size: 14px; color: %1; padding: 60px 24px; }").arg(statusFg));
-    }
 
     if (m_songList)
         m_songList->applyTheme();

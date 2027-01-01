@@ -71,7 +71,9 @@ QMenu::item:selected { background: @SELECTED@; color: @INK@; }
     font-size: 12px;
 }
 #sbCreatePlaylist:hover, #sbImportPlaylist:hover { background: @HOVER@; color: @INK@; }
-#sbImportPlaylist { padding-left: 12px; padding-right: 24px; }
+#sbImportPlaylist { padding: 0; }
+#sbImportLabel { color: @SECONDARY@; font-size: 12px; }
+#sbImportPlaylist:hover #sbImportLabel { color: @INK@; }
 #sbImportPlaylist::menu-indicator { subcontrol-origin: padding; subcontrol-position: right center; right: 12px; }
 #sbEmpty, #sbEmptyPlaylist { color: @MUTED@; padding: 10px; font-size: 11px; }
 
@@ -115,7 +117,9 @@ QPushButton[discoveryTile="true"]:focus { border-color: @ACCENT@; }
 #settingsInfo { color: @SECONDARY@; font-size: 13px; }
 #settingsLabel { color: @INK@; font-size: 13px; }
 #settingsDivider { background: @LINE@; border: none; max-height: 1px; min-height: 1px; }
-#settingsLinkBtn { color: @ACCENT@; }
+#settingsLinkBtn, #dialogLinkBtn { color: @ACCENT@; }
+#settingsLinkBtn:hover, #dialogLinkBtn:hover { color: @INK@; }
+#settingsInput { background: @SURFACE@; min-height: 32px; }
 #settingsCombo { background: @SURFACE@; border-color: @LINE@; color: @INK@; border-radius: 10px; }
 #settingsCombo QAbstractItemView { background: @POPUP@; color: @INK@; border-color: @LINE@; }
 #settingsInput, #dialogEdit, QTextEdit, QLineEdit {
@@ -123,6 +127,7 @@ QPushButton[discoveryTile="true"]:focus { border-color: @ACCENT@; }
     border-radius: 10px;
     color: @INK@;
     selection-background-color: @ACCENT@;
+    selection-color: @CTATEXT@;
 }
 #settingsInput:focus, #dialogEdit:focus, QTextEdit:focus, QLineEdit:focus { border-color: @ACCENT@; }
 /* 搜索输入由外层提供焦点环，内部保持无框。 */
@@ -163,3 +168,99 @@ QScrollBar::handle:vertical:hover { background: @ACCENT@; }
 QScrollBar:horizontal { background: transparent; height: 6px; margin: 0 2px; }
 QScrollBar::handle:horizontal { background: @SCROLL@; min-width: 32px; border-radius: 3px; }
 QScrollBar::handle:horizontal:hover { background: @ACCENT@; }
+
+/* 曲库、搜索和设置共用强调色与交互状态。 */
+#listPlay, #settingsPrimaryBtn, #checkUpdateBtn, #dialogBtn {
+    background: @CTA@;
+    color: @CTATEXT@;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding: 0 16px;
+    font-size: 13px;
+    font-weight: 600;
+}
+#settingsPrimaryBtn, #checkUpdateBtn, #dialogBtn { padding: 6px 16px; }
+#listPlay:hover, #settingsPrimaryBtn:hover, #checkUpdateBtn:hover, #dialogBtn:hover {
+    background: @CTAHOVER@;
+}
+#listPlay:pressed, #settingsPrimaryBtn:pressed, #checkUpdateBtn:pressed, #dialogBtn:pressed {
+    background: @CTADOWN@;
+}
+#listPlay:disabled, #settingsPrimaryBtn:disabled, #checkUpdateBtn:disabled, #dialogBtn:disabled {
+    background: @SELECTED@;
+    border-color: @LINE@;
+    color: @SECONDARY@;
+}
+#listSecondary, #listIcon, #settingsSecondaryButton {
+    background: @SURFACE@;
+    border: 1px solid @LINE@;
+    border-radius: 12px;
+    color: @INK@;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 0 14px;
+}
+#listIcon { padding: 0; }
+#listSecondary:disabled, #listIcon:disabled { color: @MUTED@; }
+#listSecondary:hover:enabled, #listIcon:hover:enabled, #settingsSecondaryButton:hover {
+    background: @HOVER@;
+    border-color: @ACCENTLINE@;
+}
+#listSecondary:pressed:enabled, #listIcon:pressed:enabled, #settingsSecondaryButton:pressed,
+#sbCreatePlaylist:pressed, #sbImportPlaylist:pressed { background: @SELECTED@; }
+
+#downloadTabBar, #searchTabBar {
+    background: @SURFACE@;
+    border: 1px solid @LINE@;
+    border-radius: 12px;
+}
+#downloadTabBar QPushButton, #searchTabBar QPushButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: @SECONDARY@;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 0 14px;
+}
+#downloadTabBar QPushButton:hover, #searchTabBar QPushButton:hover { background: @HOVER@; color: @INK@; }
+#downloadTabBar QPushButton:checked, #searchTabBar QPushButton:checked {
+    background: @SELECTED@;
+    border-color: @ACCENTLINE@;
+    color: @ACCENT@;
+}
+#songRowAction, #songListTop, #songListCurrent {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 0;
+}
+#songRowAction:hover:enabled, #songListTop:hover, #songListCurrent:hover {
+    background: @SELECTED@;
+    border-color: @ACCENTLINE@;
+}
+#songRowAction:pressed:enabled, #songListTop:pressed, #songListCurrent:pressed { background: @ACCENTLINE@; }
+#listPlay:focus, #settingsPrimaryBtn:focus, #checkUpdateBtn:focus, #dialogBtn:focus { border-color: @INK@; }
+#listSecondary:focus, #listIcon:focus, #settingsSecondaryButton:focus, #settingsTabBtn:focus,
+#downloadTabBar QPushButton:focus, #searchTabBar QPushButton:focus,
+#songRowAction:focus:enabled, #songListTop:focus, #songListCurrent:focus,
+#sbCreatePlaylist:focus, #sbImportPlaylist:focus { border-color: @ACCENT@; }
+
+#songListHeader, #songListContainer, #favoritesSongScroll, #songRowOverlay {
+    background: transparent;
+    border: none;
+}
+#songListHeader QLabel { color: @SECONDARY@; font-size: 13px; font-weight: 600; }
+#songRowTitle { color: @INK@; font-size: 16px; font-weight: 500; }
+#songRowIndex { color: @SECONDARY@; font-size: 14px; font-weight: 600; }
+#songRowMeta { color: @SECONDARY@; font-size: 13px; }
+#songRowProgressText { color: @SECONDARY@; font-size: 12px; }
+#songRowProgress { background: @LINE@; border: none; border-radius: 4px; }
+#songRowProgress::chunk { background: @ACCENT@; border-radius: 4px; }
+
+#listHeading { color: @INK@; font-size: 28px; font-weight: 700; }
+#listHeading[compact="true"] { font-size: 22px; }
+#listSubtitle { color: @SECONDARY@; font-size: 14px; }
+#listCount, #musicListCount { color: @SECONDARY@; font-size: 14px; padding-bottom: 2px; }
+#listHint { color: @SECONDARY@; font-size: 13px; }
+#listStatus { color: @SECONDARY@; font-size: 14px; padding: 60px 24px; }

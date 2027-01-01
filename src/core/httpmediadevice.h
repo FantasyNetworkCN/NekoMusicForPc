@@ -27,7 +27,7 @@
  * **独立工作线程**
  * （m_netThread）上，readyRead/finished/downloadProgress 以 DirectConnection
  * 在该工作线程上直接执行。设备对象本身仍留在创建它的线程（GUI 线程），
- * 于是 `size()` 的“非本线程才等待”判断依旧成立，GUI 线程永不阻塞；
+ * 预缓冲就绪后通知界面线程挂载，size() 不等待，只有解码线程能等待后续字节。
  * 而 readData()/size()/seek() 等 QIODevice 接口方法可被解复用线程任意调用，
  * 内部状态一律由 m_mutex 保护。
  */
@@ -56,8 +56,6 @@ public:
 
     /** 发起请求；需先 open(QIODevice::ReadOnly)。 */
     void start();
-    /** 中止请求：让阻塞中的读取立即返回，并停止后台下载。 */
-    void abort();
     /**
      * 停止网络线程并释放临时文件，但**不析构对象**。
      *
@@ -82,6 +80,7 @@ public:
     bool seek(qint64 pos) override;
 
 signals:
+    void bufferReady();
     void fetchError(const QString &error);
 
 protected:
@@ -91,6 +90,7 @@ protected:
 private:
     /** 追加一段下载数据，成功返回空字符串。 */
     QString appendChunk(const QByteArray &chunk);
+    void notifyBufferReady();
     void onReadyRead();
     void onReplyFinished();
     /** 设备所在线程内清理请求并广播错误。 */
@@ -98,23 +98,12 @@ private:
     /** 任意线程上报错误：仅置位并唤醒，网络清理切回设备线程。 */
     void failFromAnyThread(const QString &error);
 
-    /** 读取当前请求指针（m_replyMutex 保护）。 */
-    QNetworkReply *peekReply();
-    /** 取走当前请求并置空（m_replyMutex 保护）。 */
-    QNetworkReply *takeReply();
-    /** 在请求所属线程上断开并释放请求，避免跨线程调用 QNetworkReply。 */
-    void disposeReply(QNetworkReply *reply, bool blocking);
-
     QUrl m_url;
-    /**
-     * 只承载 m_nam / m_reply 的工作线程：让网络回调与 GUI 事件循环解耦。
-     * 必须声明在 m_nam 之前——成员按声明逆序析构，线程对象要在
-     * 网络管理器之后销毁，否则 QObject 会活过它的线程。
-     */
+    // 网络管理器由网络线程退出时释放，退役设备不再保留连接池。
     QThread m_netThread;
-    NekoNetworkAccessManager m_nam;
+    NekoNetworkAccessManager *m_nam = nullptr;
+    // 请求指针只在网络线程读写。
     QNetworkReply *m_reply = nullptr;
-    mutable QMutex m_replyMutex;
     std::unique_ptr<QTemporaryFile> m_file;
 
     mutable QMutex m_mutex;
@@ -126,7 +115,7 @@ private:
     bool m_failed = false;
     bool m_errorEmitted = false;
     bool m_shutdown = false;
-    /** 首次读取前是否已经攒够预缓冲（只在第一次 readData 时等）。 */
+    /** 在网络线程完成预缓冲后通知播放器挂载，避免打开媒体时同步等待首包。 */
     bool m_prebuffered = false;
     QString m_error;
     /** 从 start() 起算的首包到达耗时，用于判断“打开慢”还是“网络慢”。 */

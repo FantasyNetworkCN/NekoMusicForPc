@@ -76,6 +76,7 @@ static QMap<QString, QString> zhCN()
     m["playQueue"] = QStringLiteral("播放队列");
     m["playlistSongCount"] = QStringLiteral("%1 首音乐");
     m["scrollToCurrentPlay"] = QStringLiteral("当前播放");
+    m["scrollToTop"] = QStringLiteral("回到顶部");
     m["emptyPlaylist"] = QStringLiteral("播放列表为空");
     m["emptyPlaylistHint"] = QStringLiteral("播放列表暂无歌曲，快去添加吧");
     m["notPlaying"] = QStringLiteral("未播放");
@@ -897,6 +898,7 @@ static QMap<QString, QString> nyaCN()
     m["playQueue"] = QStringLiteral("播放队列喵~");
     m["playlistSongCount"] = QStringLiteral("共 %1 首歌喵");
     m["scrollToCurrentPlay"] = QStringLiteral("正在播的");
+    m["scrollToTop"] = QStringLiteral("回到顶部喵");
     m["emptyPlaylist"] = QStringLiteral("播放列表空空的，快去加歌喵~");
     m["emptyPlaylistHint"] = QStringLiteral("队列空空的，快去加歌喵~");
     m["notPlaying"] = QStringLiteral("耳朵好寂寞喵，还没在唱歌呢...");
@@ -1416,6 +1418,7 @@ static QMap<QString, QString> enUS()
     m["playQueue"] = "Play Queue";
     m["playlistSongCount"] = "%1 songs";
     m["scrollToCurrentPlay"] = "Now Playing";
+    m["scrollToTop"] = "Back to top";
     m["emptyPlaylist"] = "Playlist is empty";
     m["emptyPlaylistHint"] = "Queue is empty. Add some songs!";
     m["notPlaying"] = "Not Playing";

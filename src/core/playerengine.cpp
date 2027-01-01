@@ -47,14 +47,12 @@ PlayerEngine::~PlayerEngine()
     if (m_volumeSaveTimer->isActive())
         persistVolume();
     qInfo().noquote() << QStringLiteral("[Player] 引擎析构，开始停止播放器");
+    retireStreamDevice(m_streamDevice);
+    retireStreamDevice(m_qualitySwitchDevice);
     if (m_player)
         m_player->stop();
     if (m_qualitySwitchPlayer)
         m_qualitySwitchPlayer->stop();
-    if (m_streamDevice)
-        m_streamDevice->abort();
-    if (m_qualitySwitchDevice)
-        m_qualitySwitchDevice->abort();
 }
 
 namespace {
@@ -67,48 +65,48 @@ bool isHttpUrl(const QUrl &url)
 
 } // namespace
 
-void PlayerEngine::attachHttpDevice(QMediaPlayer *player, const QUrl &url, HttpMediaDevice *&slot)
+void PlayerEngine::attachHttpDevice(QMediaPlayer *player, const QUrl &url, HttpMediaDevice *&slot,
+                                    qint64 resumeMs)
 {
-    if (!player)
-        return;
-
-    QElapsedTimer timer;
-    timer.start();
-
     auto *device = new HttpMediaDevice(url, this);
-    connect(device, &HttpMediaDevice::fetchError, this, [this, device](const QString &error) {
-        if (device != m_streamDevice && device != m_qualitySwitchDevice)
+    slot = device;
+    connect(device, &HttpMediaDevice::fetchError, this, [this, device, gen = m_openGen](const QString &error) {
+        if (device == m_qualitySwitchDevice) {
+            cancelQualitySwitch();
+            qWarning() << "[音质切换] 预缓冲失败" << error;
+        } else if (device == m_streamDevice && gen == m_openGen) {
+            emit mediaError(error);
+        }
+    }, Qt::QueuedConnection);
+
+    // 等首包和预缓冲就绪再交给 Qt。切歌、停止或取消切换后丢弃旧回调。
+    connect(device, &HttpMediaDevice::bufferReady, player, [this, player, device, url, resumeMs]() {
+        if (device->isShutDown() || device->hasFailed()
+            || (device != m_streamDevice && device != m_qualitySwitchDevice))
             return;
-        qWarning() << "[PlayerEngine] 音频流错误:" << error;
-        emit mediaError(error);
-    });
+        QElapsedTimer timer;
+        timer.start();
+        const bool switching = device == m_qualitySwitchDevice;
+        player->setSourceDevice(device, url);
+        // 部分后端在 setSourceDevice 内同步触发接管，接管后保留原先的暂停状态。
+        if (device->isShutDown() || (switching && device != m_qualitySwitchDevice))
+            return;
+        if (device == m_streamDevice && m_pauseOnAttach)
+            player->pause();
+        else
+            player->play();
+        if (device == m_streamDevice && resumeMs > 0)
+            scheduleResumeAfterOpen(resumeMs);
+        if (timer.elapsed() >= 200)
+            qWarning() << "[播放器] 挂载已缓冲音频耗时" << AppLog::msText(timer.elapsed());
+    }, Qt::QueuedConnection);
     device->open(QIODevice::ReadOnly);
     device->start();
-    const qint64 prepareMs = timer.elapsed();
-
-    // 关键点：Qt 的 FFmpeg 后端会在调用线程（GUI 线程）上同步等待媒体源打开完成，
-    // 因此这一行就是“按下切歌/播放键后界面整片卡住”的直接落点。
-    // 打开快慢取决于网络首包，日志里 prepareMs 与本行耗时可以把两者区分开。
-    player->setSourceDevice(device, url);
-    const qint64 attachMs = timer.elapsed() - prepareMs;
-
-    // 先交棒给播放器，再回收旧设备，避免交接瞬间旧设备读到半截数据。
-    HttpMediaDevice *previous = slot;
-    slot = device;
-    retireStreamDevice(previous);
-
-    qInfo().noquote() << QStringLiteral("[Player] 挂载音频流 准备%1 + 打开%2 = %3（%4）")
-                             .arg(AppLog::msText(prepareMs), AppLog::msText(attachMs),
-                                  AppLog::msText(timer.elapsed()), AppLog::safeUrl(url));
-    if (attachMs >= 200) {
-        qWarning().noquote() << QStringLiteral("[Player] setSourceDevice 同步阻塞 GUI 线程 %1，界面会在此期间无响应")
-                                    .arg(AppLog::msText(attachMs));
-    }
 }
 
 void PlayerEngine::retireStreamDevice(HttpMediaDevice *device)
 {
-    if (!device)
+    if (!device || device->isShutDown())
         return;
     QElapsedTimer timer;
     timer.start();
@@ -218,6 +216,7 @@ void PlayerEngine::switchSourceWithoutRestart(const QUrl &url)
                 candidate->pause();
 
             const QSignalBlocker oldPlayerSignals(oldPlayer);
+            retireStreamDevice(m_streamDevice);
             oldPlayer->pause();
             oldPlayer->stop();
             oldPlayer->deleteLater();
@@ -227,10 +226,8 @@ void PlayerEngine::switchSourceWithoutRestart(const QUrl &url)
             m_audioOutput = candidateOutput;
             m_qualitySwitchPlayer = nullptr;
             m_qualitySwitchOutput = nullptr;
-            HttpMediaDevice *retiredDevice = m_streamDevice;
             m_streamDevice = m_qualitySwitchDevice;
             m_qualitySwitchDevice = nullptr;
-            retireStreamDevice(retiredDevice);
             disconnect(candidate, nullptr, this, nullptr);
             connectPlayerSignals(candidate);
             candidateOutput->setVolume(m_targetVolume);
@@ -264,9 +261,10 @@ void PlayerEngine::switchSourceWithoutRestart(const QUrl &url)
 
     if (isHttpUrl(url))
         attachHttpDevice(candidate, url, m_qualitySwitchDevice);
-    else
+    else {
         candidate->setSource(url);
-    candidate->play();
+        candidate->play();
+    }
 }
 
 void PlayerEngine::openMedia(const QUrl &url, qint64 resumeMs)
@@ -280,6 +278,9 @@ void PlayerEngine::openMedia(const QUrl &url, qint64 resumeMs)
     // 丢弃上一轮未完成的断点 seek，避免误跳到新曲目的位置。
     clearPendingResume();
 
+    retireStreamDevice(m_streamDevice);
+    m_streamDevice = nullptr;
+    m_pauseOnAttach = false;
     ++m_openGen;
     const quint64 gen = m_openGen;
     m_pendingUrl = url;
@@ -331,10 +332,11 @@ void PlayerEngine::applyPendingOpen(quint64 gen)
     m_player->setSource(QUrl());
     const qint64 resetMs = timer.elapsed();
 
-    if (isHttpUrl(url))
-        attachHttpDevice(m_player, url, m_streamDevice);
-    else
-        m_player->setSource(url);
+    if (isHttpUrl(url)) {
+        attachHttpDevice(m_player, url, m_streamDevice, resumeMs);
+        return;
+    }
+    m_player->setSource(url);
     const qint64 loadMs = timer.elapsed() - resetMs;
 
     m_player->play();
@@ -453,6 +455,13 @@ void PlayerEngine::clearPendingResume()
 void PlayerEngine::play()
 {
     cancelFade();
+    if (m_streamDevice && m_streamDevice->isShutDown()) {
+        openMedia(m_streamDevice->url());
+        return;
+    }
+    m_pauseOnAttach = false;
+    if (m_streamDevice && !m_player->sourceDevice())
+        return;
     if (m_audioOutput)
         m_audioOutput->setVolume(m_targetVolume);
     m_player->play();
@@ -461,6 +470,9 @@ void PlayerEngine::play()
 void PlayerEngine::pause()
 {
     cancelFade();
+    m_pauseOnAttach = true;
+    if (m_streamDevice && !m_player->sourceDevice())
+        return;
     m_player->pause();
 }
 
@@ -473,12 +485,16 @@ void PlayerEngine::stop()
     m_pendingUrl = QUrl();
     m_pendingResumeMs = -1;
     clearPendingResume();
+    // 先唤醒可能正在等待网络数据的解码线程，避免 stop 同步等到读取超时。
+    retireStreamDevice(m_streamDevice);
     m_player->stop();
 }
 
 void PlayerEngine::cancelQualitySwitch()
 {
+    retireStreamDevice(m_qualitySwitchDevice);
     if (m_qualitySwitchPlayer) {
+        disconnect(m_qualitySwitchPlayer, nullptr, this, nullptr);
         m_qualitySwitchPlayer->stop();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         m_qualitySwitchPlayer->setAudioBufferOutput(nullptr);
@@ -492,7 +508,6 @@ void PlayerEngine::cancelQualitySwitch()
         m_qualitySwitchOutput->deleteLater();
         m_qualitySwitchOutput = nullptr;
     }
-    retireStreamDevice(m_qualitySwitchDevice);
     m_qualitySwitchDevice = nullptr;
 }
 
@@ -522,6 +537,10 @@ void PlayerEngine::setOriginalAudioMuted(bool muted)
 
 void PlayerEngine::fadeIn()
 {
+    if (m_streamDevice && (m_streamDevice->isShutDown() || !m_player->sourceDevice())) {
+        play();
+        return;
+    }
     cancelFade();
     m_fadingIn = true;
     m_audioOutput->setVolume(0.0f);
@@ -629,6 +648,8 @@ qint64 PlayerEngine::position() const
 
 QUrl PlayerEngine::currentMediaUrl() const
 {
+    if (m_streamDevice)
+        return m_streamDevice->url();
     return m_player ? m_player->source() : QUrl();
 }
 
@@ -777,7 +798,6 @@ void PlayerEngine::onMediaStateChanged(QMediaPlayer::PlaybackState state)
             m_state = Stopped;
             // 勿在此处 emit playbackFinished：用户 stop() 切歌也会进入 Stopped，
             // 会与「自然播完」竞态，误触发自动下一首。自然结束由 MediaStatus::EndOfMedia 发出。
-            emit stateChanged(m_state);
             break;
         }
         emit stateChanged(m_state);

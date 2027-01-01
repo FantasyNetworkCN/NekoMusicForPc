@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <memory>
 #include <QList>
 
 #include "core/musicinfo.h"
@@ -10,6 +11,7 @@ class ApiClient;
 #include "core/nekonetworkaccessmanager.h"
 class QNetworkReply;
 class QTemporaryFile;
+class QFutureWatcherBase;
 
 /** 用户主动下载：保存到系统下载目录/NekoMusic，并记录到本地数据库 */
 class MusicDownloadManager : public QObject
@@ -70,7 +72,8 @@ private:
     ApiClient *m_apiClient = nullptr;
     NekoNetworkAccessManager *m_nam = nullptr;
     QNetworkReply *m_reply = nullptr;
-    QTemporaryFile *m_file = nullptr;
+    std::shared_ptr<QTemporaryFile> m_file;
+    QFutureWatcherBase *m_cacheCopy = nullptr;
 
     QList<MusicInfo> m_queue;
     MusicInfo m_current;
