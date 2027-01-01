@@ -1083,41 +1083,6 @@ QSlider::add-page:vertical {
     font-weight: 600;
 }
 
-/* ─── 滚动条 ────────────────────────────────────────────── */
-QScrollBar:vertical {
-    background: transparent;
-    width: 6px;
-    margin: 2px 0;
-    border-radius: 3px;
-}
-
-QScrollBar::handle:vertical {
-    background: rgba(22, 119, 184, 70);
-    border-radius: 3px;
-    min-height: 40px;
-}
-
-QScrollBar::handle:vertical:hover { background: rgba(22, 119, 184, 108); }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; border: none; }
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-
-QScrollBar:horizontal {
-    background: transparent;
-    height: 6px;
-    margin: 0 2px;
-    border-radius: 3px;
-}
-
-QScrollBar::handle:horizontal {
-    background: rgba(22, 119, 184, 70);
-    border-radius: 3px;
-    min-width: 40px;
-}
-
-QScrollBar::handle:horizontal:hover { background: rgba(22, 119, 184, 108); }
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; border: none; }
-QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
-
 /* ─── 登录对话框 ────────────────────────────────────────── */
 #dialogEdit {
     background: rgba(238, 241, 246, 16);

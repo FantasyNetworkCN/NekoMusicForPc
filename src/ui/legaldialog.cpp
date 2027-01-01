@@ -53,18 +53,6 @@ QString cardStyle(const AuthDialogChrome::Palette &p)
         .arg(p.cardBg, p.cardBorder);
 }
 
-QString scrollStyle(const AuthDialogChrome::Palette &p)
-{
-    return QStringLiteral(
-               "QScrollArea { background: transparent; border: none; }"
-               "QScrollBar:vertical { background: transparent; width: 8px; margin: 2px 0; }"
-               "QScrollBar::handle:vertical { background: %1; border-radius: 4px; min-height: 32px; }"
-               "QScrollBar::handle:vertical:hover { background: %2; }"
-               "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
-               "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }")
-        .arg(QString::fromUtf8(Theme::kBorderGlass), p.accent);
-}
-
 QString primaryButtonStyle(const AuthDialogChrome::Palette &p)
 {
     return QStringLiteral(
@@ -430,8 +418,8 @@ LegalDialog::LegalDialog(const LegalDocument &document, QWidget *parent)
     auto *scroll = new QScrollArea(card);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setStyleSheet(scrollStyle(p));
+    nekoHideScrollBars(scroll);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
     nekoPolishScrollAreaViewport(scroll);
 
     auto *content = new QLabel(scroll);

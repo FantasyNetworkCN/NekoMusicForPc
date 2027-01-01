@@ -104,7 +104,6 @@ QString ThemeManager::currentStyleSheet() const
         {"HOVER", dark ? "rgba(137,190,224,28)" : "rgba(255,255,255,220)"},
         {"SELECTED", dark ? "rgba(64,197,241,25)" : "rgba(22,119,184,22)"},
         {"POPUP", dark ? "#19243A" : "#F7FAFF"},
-        {"SCROLL", dark ? "rgba(166,191,220,65)" : "rgba(67,96,130,65)"},
         {"CTA", dark ? "#B0E8F5" : "#1677B8"},
         {"CTAHOVER", dark ? "#CCF3FD" : "#116AA6"},
         {"CTADOWN", dark ? "#8ADFF5" : "#105B8D"},

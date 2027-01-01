@@ -242,7 +242,7 @@ void HomePage::setupUi()
 {
     m_scroll = new QScrollArea(this);
     m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_scroll);
     m_scroll->setFrameShape(QFrame::NoFrame);
     m_scroll->setObjectName("hpScroll");
     auto *container = new QWidget(m_scroll);

@@ -192,7 +192,8 @@ void CommentPanel::setupUi()
     m_scroll = new QScrollArea(this);
     m_scroll->setObjectName(QStringLiteral("cmtScroll"));
     m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_scroll);
+    m_scroll->setStyleSheet(QStringLiteral("QScrollArea { border: none; background: transparent; }"));
     m_scroll->setFrameShape(QFrame::NoFrame);
 
     m_listContainer = new QWidget(m_scroll);
@@ -263,6 +264,7 @@ void CommentPanel::setupUi()
     inputLay->addWidget(m_replyChip);
 
     m_input = new QTextEdit(m_inputBox);
+    nekoHideScrollBars(m_input);
     m_input->setObjectName(QStringLiteral("cmtInput"));
     m_input->setFixedHeight(58);
     m_input->setAcceptRichText(false);
@@ -318,18 +320,6 @@ void CommentPanel::applyPanelChrome()
         m_closeBtn->setIcon(Icons::renderNamed("Close", 18, iconIc));
         m_closeBtn->setIconSize(QSize(18, 18));
         m_closeBtn->setStyleSheet(iconBtnStyle);
-    }
-
-    if (m_scroll) {
-        m_scroll->setStyleSheet(QStringLiteral(
-            "QScrollArea#cmtScroll { border: none; background: transparent; }"
-            "QScrollBar:vertical { width: 5px; background: transparent; margin: 2px 0 4px 0; }"
-            "QScrollBar::handle:vertical { background: rgba(22, 119, 184,%1); border-radius: 3px; min-height: 40px; }"
-            "QScrollBar::handle:vertical:hover { background: rgba(22, 119, 184,%2); }"
-            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
-            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }")
-                                    .arg(dark ? 70 : 82)
-                                    .arg(dark ? 108 : 125));
     }
 
     if (m_inputBox)

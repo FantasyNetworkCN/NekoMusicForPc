@@ -4,6 +4,7 @@
  */
 
 #include "updatedialog.h"
+#include "scrollareafix.h"
 #include "core/i18n.h"
 #include "core/linuxinstallbackend.h"
 #include "theme/theme.h"
@@ -99,6 +100,7 @@ void UpdateDialog::setupUi()
     containerLay->addWidget(m_changelogTitle);
 
     m_changelogBrowser = new QTextBrowser(container);
+    nekoHideScrollBars(m_changelogBrowser);
     m_changelogBrowser->setObjectName("updateChangelog");
     m_changelogBrowser->setOpenExternalLinks(true);
     m_changelogBrowser->setMinimumHeight(210);

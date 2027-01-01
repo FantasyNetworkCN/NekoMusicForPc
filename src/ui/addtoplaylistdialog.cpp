@@ -668,7 +668,7 @@ void AddToPlaylistDialog::setupUi()
     m_scroll = new QScrollArea(m_cardBody);
     m_scroll->setObjectName(QStringLiteral("playlistAddScroll"));
     m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_scroll);
     m_scroll->setFrameShape(QFrame::NoFrame);
     m_scroll->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
 

@@ -46,10 +46,6 @@ constexpr int kPlaylistRowSpacing = 16;
 constexpr int kPlaylistRowStride = kPlaylistRowHeight + kPlaylistRowSpacing;
 constexpr int kListPad = 16;
 
-// 列表区右侧留白：抽屉贴住主窗口右缘，滚动条若不左移会整个落在无边框窗口
-// 的缩放/拖动手感区（8px）内，拖滚动条会被系统当成拖窗口边缘。
-constexpr int kScrollbarEdgeInset = 10;
-
 constexpr QColor kPrimary(22, 119, 184);
 
 /** 复选框圆角方块里的对勾（自己画，避免依赖字体里是否有 ✓） */
@@ -974,17 +970,6 @@ void PlaylistPanel::applyPanelChrome()
             "QPushButton { background: transparent; border: none; border-radius: 8px; min-width: 32px; min-height: 32px; }"
             "QPushButton:hover { background: rgba(255,255,255,0.08); }"));
     }
-    if (m_scroll) {
-        m_scroll->setStyleSheet(QStringLiteral(
-            "QScrollArea#ppScroll { border: none; background: transparent; }"
-            "QScrollBar:vertical { width: 5px; background: transparent; margin: 2px 0 4px 0; }"
-            "QScrollBar::handle:vertical { background: rgba(22, 119, 184,%1); border-radius: 3px; min-height: 40px; }"
-            "QScrollBar::handle:vertical:hover { background: rgba(22, 119, 184,%2); }"
-            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
-            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }")
-                                    .arg(dark ? 70 : 82)
-                                    .arg(dark ? 108 : 125));
-    }
     updateFooterButtonIcons();
 }
 
@@ -1065,17 +1050,11 @@ void PlaylistPanel::setupUi()
 
     lay->addWidget(m_actionStack);
 
-    // 用一层右侧留白的容器包住滚动区，把垂直滚动条整体左移 kScrollbarEdgeInset，
-    // 脱离主窗口无边框边缘的缩放/拖动手感区（见 kScrollbarEdgeInset 注释）
-    auto *scrollHost = new QWidget(this);
-    auto *scrollHostLay = new QVBoxLayout(scrollHost);
-    scrollHostLay->setContentsMargins(0, 0, kScrollbarEdgeInset, 0);
-    scrollHostLay->setSpacing(0);
-
-    m_scroll = new QScrollArea(scrollHost);
+    m_scroll = new QScrollArea(this);
     m_scroll->setObjectName(QStringLiteral("ppScroll"));
     m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_scroll);
+    m_scroll->setStyleSheet(QStringLiteral("QScrollArea { border: none; background: transparent; }"));
     m_scroll->setFrameShape(QFrame::NoFrame);
 
     m_listContainer = new QWidget(m_scroll);
@@ -1087,8 +1066,7 @@ void PlaylistPanel::setupUi()
 
     m_scroll->setWidget(m_listContainer);
     nekoPolishScrollAreaViewport(m_scroll);
-    scrollHostLay->addWidget(m_scroll);
-    lay->addWidget(scrollHost, 1);
+    lay->addWidget(m_scroll, 1);
 
     m_footer = new QWidget(this);
     auto *footerLay = new QHBoxLayout(m_footer);

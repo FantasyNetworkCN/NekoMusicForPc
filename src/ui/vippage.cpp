@@ -4,6 +4,7 @@
  */
 
 #include "vippage.h"
+#include "scrollareafix.h"
 #include "core/apiclient.h"
 #include "core/i18n.h"
 #include "core/usermanager.h"
@@ -149,7 +150,7 @@ void VipPage::setupUi()
     // ─── 左栏：状态 + 套餐 ─────────────────────────────
     m_leftScroll = new QScrollArea(this);
     m_leftScroll->setWidgetResizable(true);
-    m_leftScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_leftScroll);
     m_leftScroll->setFrameShape(QFrame::NoFrame);
     m_leftScroll->setObjectName(QStringLiteral("vipScroll"));
 

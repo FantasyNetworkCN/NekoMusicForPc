@@ -1,4 +1,5 @@
 #include "liquidglass.h"
+#include "scrollareafix.h"
 #include "liquidglassvulkan.h"
 #include "core/appearancesettings.h"
 #include "theme/theme.h"
@@ -35,6 +36,7 @@ public:
     explicit GlassComboPopupView(QComboBox *combo)
         : QListView(combo), m_combo(combo)
     {
+        nekoHideScrollBars(this);
         setFrameShape(QFrame::NoFrame);
         setAutoFillBackground(false);
         setAttribute(Qt::WA_TranslucentBackground);

@@ -25,6 +25,7 @@ private slots:
     void batchRemoval();
     void asynchronousCover();
     void trackpadScroll();
+    void hiddenScrollBars();
     void localMetadata();
 };
 
@@ -150,6 +151,8 @@ void ResponsivenessTest::trackpadScroll()
 {
     QScrollArea area;
     auto *content = new QWidget;
+    nekoHideScrollBars(&area);
+    area.resize(320, 180);
     content->resize(200, 2400);
     area.setWidget(content);
     area.show();
@@ -165,6 +168,40 @@ void ResponsivenessTest::trackpadScroll()
     QCOMPARE(bar->value(), 465);
     QTest::qWait(250);
     QCOMPARE(bar->value(), 465);
+}
+
+void ResponsivenessTest::hiddenScrollBars()
+{
+    QScrollArea area;
+    nekoHideScrollBars(&area);
+    area.setFrameShape(QFrame::NoFrame);
+    area.resize(320, 180);
+    auto *content = new QWidget;
+    content->resize(900, 1200);
+    area.setWidget(content);
+    area.show();
+
+    auto *x = area.horizontalScrollBar();
+    auto *y = area.verticalScrollBar();
+    QTRY_VERIFY(area.isVisible() && x->maximum() > 0 && y->maximum() > 0);
+    QVERIFY(!x->isVisible() && !y->isVisible());
+    QCOMPARE(area.viewport()->size(), area.size());
+
+    QTest::keyClick(&area, Qt::Key_PageDown);
+    QVERIFY(y->value() > 0);
+    area.ensureVisible(890, 1190);
+    QCOMPARE(x->value(), x->maximum());
+    QCOMPARE(y->value(), y->maximum());
+
+    // 设置标签栏仅横向溢出时，纵向滚轮也应能访问后面的标签。
+    content->resize(900, 100);
+    QTRY_COMPARE(y->maximum(), 0);
+    x->setValue(0);
+    QWheelEvent wheel({}, {}, {}, QPoint(0, -120), Qt::NoButton, Qt::NoModifier,
+                      Qt::ScrollUpdate, false);
+    QApplication::sendEvent(area.viewport(), &wheel);
+    QTRY_VERIFY(x->value() > 0);
+    QVERIFY(!x->isVisible() && !y->isVisible());
 }
 
 int main(int argc, char **argv)

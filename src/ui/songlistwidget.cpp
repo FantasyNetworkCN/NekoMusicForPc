@@ -212,7 +212,7 @@ void SongListWidget::setupUi()
     m_scroll = new QScrollArea(this);
     m_scroll->setObjectName(QStringLiteral("favoritesSongScroll"));
     m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_scroll);
     m_scroll->setFrameShape(QFrame::NoFrame);
     // 容器的最小高度 = 全部歌曲内容高度，QScrollArea 会把它算进 minimumSizeHint，
     // 导致整个列表把页面撑得比窗口还高（底部被裁掉，底栏也压不住）。

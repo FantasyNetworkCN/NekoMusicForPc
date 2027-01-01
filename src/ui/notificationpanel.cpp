@@ -267,7 +267,8 @@ void NotificationPanel::setupUi()
     m_scroll = new QScrollArea(this);
     m_scroll->setObjectName(QStringLiteral("ntfScroll"));
     m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_scroll);
+    m_scroll->setStyleSheet(QStringLiteral("QScrollArea { border: none; background: transparent; }"));
     m_scroll->setFrameShape(QFrame::NoFrame);
     nekoPolishScrollAreaViewport(m_scroll);
 
@@ -342,17 +343,6 @@ void NotificationPanel::applyPanelChrome()
             "QPushButton:hover { background: %3; }"
             "QPushButton:disabled { color: %4; }")
                                      .arg(themeSoftFill(8, 5), main, themeSoftFill(14, 8), faint));
-
-    if (m_scroll)
-        m_scroll->setStyleSheet(QStringLiteral(
-            "QScrollArea#ntfScroll { border: none; background: transparent; }"
-            "QScrollBar:vertical { width: 5px; background: transparent; margin: 2px 0 4px 0; }"
-            "QScrollBar::handle:vertical { background: rgba(22, 119, 184,%1); border-radius: 3px; min-height: 40px; }"
-            "QScrollBar::handle:vertical:hover { background: rgba(22, 119, 184,%2); }"
-            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
-            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }")
-                                    .arg(dark ? 70 : 82)
-                                    .arg(dark ? 108 : 125));
 }
 
 void NotificationPanel::retranslate()

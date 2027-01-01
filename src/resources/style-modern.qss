@@ -162,13 +162,6 @@ QPushButton[discoveryTile="true"]:focus { border-color: @ACCENT@; }
     padding: 4px;
 }
 
-QScrollBar:vertical { background: transparent; width: 6px; margin: 2px 0; }
-QScrollBar::handle:vertical { background: @SCROLL@; min-height: 32px; border-radius: 3px; }
-QScrollBar::handle:vertical:hover { background: @ACCENT@; }
-QScrollBar:horizontal { background: transparent; height: 6px; margin: 0 2px; }
-QScrollBar::handle:horizontal { background: @SCROLL@; min-width: 32px; border-radius: 3px; }
-QScrollBar::handle:horizontal:hover { background: @ACCENT@; }
-
 /* 曲库、搜索和设置共用强调色与交互状态。 */
 #listPlay, #settingsPrimaryBtn, #checkUpdateBtn, #dialogBtn {
     background: @CTA@;

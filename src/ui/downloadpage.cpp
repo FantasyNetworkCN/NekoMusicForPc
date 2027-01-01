@@ -4,6 +4,7 @@
  */
 
 #include "downloadpage.h"
+#include "scrollareafix.h"
 #include "songlistwidget.h"
 #include "songmenubuilder.h"
 #include "batchactionbar.h"
@@ -133,6 +134,7 @@ void DownloadPage::setupUi()
     headerLay->addWidget(m_tabBar, 0, Qt::AlignLeft);
 
     m_failures = new QListWidget(m_header);
+    nekoHideScrollBars(m_failures);
     m_failures->setMaximumHeight(72);
     m_failures->setTextElideMode(Qt::ElideRight);
     m_failures->hide();

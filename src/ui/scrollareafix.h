@@ -13,6 +13,13 @@
 #include <QWheelEvent>
 #include <QWidget>
 
+/** 隐藏两个方向的滚动条和占位，保留滚动范围、键盘导航和程序定位。 */
+inline void nekoHideScrollBars(QAbstractScrollArea *area)
+{
+    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+}
+
 /** Windows Fusion 下 QScrollArea 视口常带不透明系统背景，会盖住父级毛玻璃/渐变。 */
 inline void nekoPolishScrollAreaViewport(QScrollArea *scroll)
 {
@@ -57,13 +64,16 @@ protected:
         auto *wheel = static_cast<QWheelEvent *>(event);
         const QPoint pixelDelta = wheel->pixelDelta();
         const QPoint angleDelta = wheel->angleDelta();
+        // 窄窗口中的设置标签栏只有横向内容，普通滚轮也应能浏览全部标签。
         const bool horizontal = qAbs(pixelDelta.x()) > qAbs(pixelDelta.y())
-                                || (angleDelta.x() != 0 && qAbs(angleDelta.x()) >= qAbs(angleDelta.y()))
-                                || (wheel->modifiers() & Qt::ShiftModifier);
+                                || (pixelDelta.isNull() && angleDelta.x() != 0
+                                    && qAbs(angleDelta.x()) >= qAbs(angleDelta.y()))
+                                || (wheel->modifiers() & Qt::ShiftModifier)
+                                || (area->verticalScrollBar()->maximum() == area->verticalScrollBar()->minimum()
+                                    && area->horizontalScrollBar()->maximum() > area->horizontalScrollBar()->minimum());
         QScrollBar *bar = horizontal ? area->horizontalScrollBar() : area->verticalScrollBar();
-        const int rawDelta = horizontal
-                                 ? (pixelDelta.x() != 0 ? pixelDelta.x() : angleDelta.x())
-                                 : (pixelDelta.y() != 0 ? pixelDelta.y() : angleDelta.y());
+        const QPoint delta = pixelDelta.isNull() ? angleDelta : pixelDelta;
+        const int rawDelta = horizontal && delta.x() != 0 ? delta.x() : delta.y();
         if (!bar || rawDelta == 0 || bar->minimum() == bar->maximum())
             return QObject::eventFilter(watched, event);
 

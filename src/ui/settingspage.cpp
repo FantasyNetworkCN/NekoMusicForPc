@@ -213,7 +213,6 @@ SettingsPage::SettingsPage(ApiClient *apiClient, QWidget *parent)
                 const auto cards = findChildren<GlassWidget *>();
                 for (auto *card : cards)
                     GlassPaint::applyFrostedSurface(card, Theme::ThemeManager::instance().isDarkMode());
-                applyScrollbarStyle();
             });
     connect(&UserManager::instance(), &UserManager::loginStateChanged, this,
             &SettingsPage::refreshAccountSection);
@@ -264,6 +263,8 @@ void SettingsPage::setActiveSettingsTab(int index)
     if (m_scrollArea && m_scrollArea->verticalScrollBar())
         m_scrollArea->verticalScrollBar()->setValue(0);
     updateTabBarGeometry();
+    if (m_tabScroller && tabs.value(index))
+        m_tabScroller->ensureWidgetVisible(tabs[index], 4, 0);
 }
 
 void SettingsPage::updateTabBarGeometry()
@@ -289,7 +290,8 @@ void SettingsPage::setupUi()
     m_scrollArea = scroll;
     scroll->setObjectName(QStringLiteral("settingsScroll"));
     scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(scroll);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
     scroll->setFrameShape(QFrame::NoFrame);
 
     auto *container = new QWidget(scroll);
@@ -320,8 +322,7 @@ void SettingsPage::setupUi()
     tabsScroller->setObjectName(QStringLiteral("settingsTabScroller"));
     m_tabScroller = tabsScroller;
     tabsScroller->setWidgetResizable(true);
-    tabsScroller->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    tabsScroller->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(tabsScroller);
     tabsScroller->setFrameShape(QFrame::NoFrame);
     tabsScroller->setFixedHeight(46);
 
@@ -343,6 +344,7 @@ void SettingsPage::setupUi()
     tabsLay->addWidget(m_mcpTabBtn);
     tabsLay->addStretch();
     tabsScroller->setWidget(tabsRow);
+    nekoPolishScrollAreaViewport(tabsScroller);
     lay->addWidget(tabsScroller);
 
     m_settingsStack = new QStackedWidget(container);
@@ -806,7 +808,6 @@ void SettingsPage::setupUi()
     outer->setContentsMargins(0, 0, 0, 0);
     outer->addWidget(scroll);
     updateTabBarGeometry();
-    applyScrollbarStyle();
     refreshMicSyncRow();
 }
 
@@ -1629,31 +1630,6 @@ void SettingsPage::updateAccountCaptionWidth()
         if (caption)
             caption->setFixedWidth(width);
     }
-}
-
-void SettingsPage::applyScrollbarStyle()
-{
-    // 与歌单列表 / 播放队列 / 评论抽屉保持一致的滚动条样式。
-    // 单独设置在设置页的滚动区上，避免依赖全局 QSS 被上级或子容器覆盖。
-    const bool dark = Theme::ThemeManager::instance().isDarkMode();
-    const QString sheet = QStringLiteral(
-        "QScrollArea { background: transparent; border: none; }"
-        "QScrollBar:vertical { width: 6px; background: transparent; margin: 2px 0; }"
-        "QScrollBar::handle:vertical { background: rgba(22, 119, 184,%1); border-radius: 3px; min-height: 40px; }"
-        "QScrollBar::handle:vertical:hover { background: rgba(22, 119, 184,%2); }"
-        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; border: none; }"
-        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
-        "QScrollBar:horizontal { height: 6px; background: transparent; margin: 0 2px; }"
-        "QScrollBar::handle:horizontal { background: rgba(22, 119, 184,%1); border-radius: 3px; min-width: 40px; }"
-        "QScrollBar::handle:horizontal:hover { background: rgba(22, 119, 184,%2); }"
-        "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; border: none; }"
-        "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }")
-                              .arg(dark ? 70 : 82)
-                              .arg(dark ? 108 : 125);
-    if (m_scrollArea)
-        m_scrollArea->setStyleSheet(sheet);
-    if (m_tabScroller)
-        m_tabScroller->setStyleSheet(sheet);
 }
 
 void SettingsPage::refreshAccountSection()

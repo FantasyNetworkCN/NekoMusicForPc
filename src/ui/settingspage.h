@@ -72,8 +72,6 @@ private:
     void persistMcpSettings();
     void refreshMcpStatus();
     void copyMcpClientConfig();
-    /** 设置页独立的滚动条样式（不依赖全局 QSS，避免被上级样式覆盖）。 */
-    void applyScrollbarStyle();
     void refreshAccountSection();
     /** 按当前语言的最宽标签重算账号信息标题列宽度，避免硬编码导致文字被裁切。 */
     void updateAccountCaptionWidth();

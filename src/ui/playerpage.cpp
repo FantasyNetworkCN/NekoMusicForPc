@@ -1829,11 +1829,6 @@ void PlayerPage::applyPlayerPageStyle()
                       "  background: transparent; border: none; }"
                       "#lyricsScroll > QWidget { background: transparent; }"
 
-                      "#lyricsScroll QScrollBar:vertical { width: 0px; max-width: 0px; background: transparent; }"
-                      "#lyricsScroll QScrollBar::handle:vertical { width: 0px; min-height: 0; background: transparent; }"
-                      "#lyricsScroll QScrollBar::add-line:vertical, #lyricsScroll QScrollBar::sub-line:vertical { height: 0; width: 0; }"
-                      "#lyricsScroll QScrollBar::add-page:vertical, #lyricsScroll QScrollBar::sub-page:vertical { background: transparent; }"
-
                       "#playerContentHost, #playerLeftPanel, #playerRightPanel { "
                       "  background: transparent; }"
                       "#playerControlBar { background: transparent; }"
@@ -2950,8 +2945,7 @@ void PlayerPage::setupUi()
     m_lyricsScroll->setObjectName("lyricsScroll");
     m_lyricsScroll->setProperty("nekoDisableSmoothScroll", true);
     m_lyricsScroll->setWidgetResizable(true);
-    m_lyricsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_lyricsScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_lyricsScroll);
     m_lyricsScroll->setFrameShape(QFrame::NoFrame);
 
     m_amllLyricsView = new AmllLyricsView();

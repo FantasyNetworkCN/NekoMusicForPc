@@ -361,7 +361,7 @@ void SearchPage::setupUi()
     m_playlistScroll = new QScrollArea(plPage);
     m_playlistScroll->setObjectName(QStringLiteral("searchScroll"));
     m_playlistScroll->setWidgetResizable(true);
-    m_playlistScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_playlistScroll);
     m_playlistScroll->setFrameShape(QFrame::NoFrame);
 
     m_playlistGridHost = new CoverGridHost(m_playlistScroll);
@@ -402,7 +402,7 @@ void SearchPage::setupUi()
     m_artistGridScroll = new QScrollArea(arPage);
     m_artistGridScroll->setObjectName(QStringLiteral("searchScroll"));
     m_artistGridScroll->setWidgetResizable(true);
-    m_artistGridScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    nekoHideScrollBars(m_artistGridScroll);
     m_artistGridScroll->setFrameShape(QFrame::NoFrame);
 
     m_artistGridHost = new QWidget(m_artistGridScroll);
