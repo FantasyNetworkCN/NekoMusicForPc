@@ -476,6 +476,7 @@ static QMap<QString, QString> zhCN()
     m["stemDisabled"] = QStringLiteral("人声分离已关闭，恢复原曲播放。");
     m["volumeAndStem"] = QStringLiteral("音量与人声伴奏");
     m["volumeAndStemHint"] = QStringLiteral("分离就绪后自动接管；缺片或失败时仍播放原曲。开启状态在切歌、关闭面板和重启后保留。");
+    m["stemInstrumentalTrack"] = QStringLiteral("纯音乐仅播放原曲，已保留人声分离设置。");
     m["stemOnlineTrackRequired"] = QStringLiteral("仅可播放的在线曲目支持人声分离；开启状态会保留。");
     m["stemPreparing"] = QStringLiteral("正在准备人声与伴奏…");
     m["stemLoadingAudio"] = QStringLiteral("正在加载双轨音频…");
@@ -1832,6 +1833,7 @@ static QMap<QString, QString> enUS()
     m["stemDisabled"] = "Stem separation is off. Original playback restored.";
     m["volumeAndStem"] = "Volume & Stems";
     m["volumeAndStemHint"] = "Stems take over when ready; missing chunks or errors keep the original audio. The setting stays on across track changes, closing this panel, and restarts.";
+    m["stemInstrumentalTrack"] = "Instrumental tracks play unchanged. Your separation setting is kept.";
     m["stemOnlineTrackRequired"] = "Stem separation requires a playable online track. Your setting is kept.";
     m["stemPreparing"] = "Preparing vocals and accompaniment…";
     m["stemLoadingAudio"] = "Loading separated tracks…";

@@ -126,6 +126,9 @@ void StemMixerDialog::setTrack(const MusicInfo &music)
     if (changed) {
         // 取消的是旧曲目的会话，不改变用户开启分离的偏好。
         setStemActive(false);
+        ++m_requestGeneration;
+        m_stemRequested = enabledPreference();
+        m_languageState = LanguageState::Unknown;
         if (m_audioMixer)
             m_audioMixer->clearChunks();
         m_readyChunks.clear();
@@ -143,14 +146,13 @@ void StemMixerDialog::setTrack(const MusicInfo &music)
     const auto title = I18n::instance().tr(QStringLiteral("volumeAndStem"));
     m_titleLabel->setText(m_music.title.isEmpty() ? title
                           : QStringLiteral("%1 · %2").arg(title, m_music.title));
-    if (changed && trackSupportsStems())
-        loadCachedStems();
     syncStemState();
 }
 
 bool StemMixerDialog::trackSupportsStems() const
 {
-    return m_music.id > 0 && !m_music.isLocalFile() && m_music.playable;
+    return m_music.id > 0 && !m_music.isLocalFile() && m_music.playable
+        && m_languageState != LanguageState::Instrumental;
 }
 
 void StemMixerDialog::setupUi()
@@ -293,7 +295,7 @@ void StemMixerDialog::setupUi()
     bindStemGain(m_accompanimentSlider, m_accompanimentValue);
     connect(m_stemToggle, &QCheckBox::toggled, this, [this](bool checked) {
         m_stemRequested = checked;
-        QSettings().setValue(kEnabledSetting, checked);
+        if (!checked) QSettings().setValue(kEnabledSetting, false);
         m_accessFailure = 0;
         syncStemState();
     });
@@ -496,6 +498,11 @@ void StemMixerDialog::onStemStreamError(int statusCode, const QString &message)
 {
     if (!m_stemActive)
         return;
+    if (statusCode == 422) {
+        m_languageState = LanguageState::Instrumental;
+        syncStemState();
+        return;
+    }
     if (statusCode == 401 || statusCode == 403) {
         m_accessFailure = statusCode;
         syncStemState();
@@ -604,6 +611,10 @@ void StemMixerDialog::onStemStreamEvent(const QString &event, const QVariantMap 
     }
 
     if (event == QLatin1String("error")) {
+        if (data.value(QStringLiteral("code")).toString() == QLatin1String("instrumental")) {
+            onStemStreamError(422, {});
+            return;
+        }
         const QString detail = data.value(QStringLiteral("message")).toString().trimmed();
         setStatus(detail.isEmpty()
                       ? I18n::instance().tr(QStringLiteral("stemServiceUnavailable"))
@@ -771,7 +782,7 @@ void StemMixerDialog::updateStemControls()
     m_accompanimentSlider->setEnabled(m_stemActive);
     m_resetMixButton->setEnabled(m_stemActive);
     const QSignalBlocker blocker(m_stemToggle);
-    m_stemToggle->setChecked(m_stemRequested);
+    m_stemToggle->setChecked(m_stemRequested && m_languageState != LanguageState::Instrumental);
     m_stemToggle->setEnabled(trackSupportsStems() && UserManager::instance().isLoggedIn()
                              && UserManager::instance().isVip());
 }
@@ -788,10 +799,39 @@ void StemMixerDialog::syncStemState()
     const bool loggedIn = user.isLoggedIn() && m_accessFailure != 401;
     const bool vip = user.isVip() && m_accessFailure != 403;
     const bool supported = trackSupportsStems();
-    setStemActive(m_stemRequested && supported && loggedIn && vip);
+    const bool requested = m_stemRequested && supported && loggedIn && vip;
+    // 本地队列可能缺少语言，先核实曲库信息，再读取任何分轨缓存。
+    if (requested && m_languageState == LanguageState::Unknown && m_apiClient) {
+        ensureMixer();
+        m_languageState = LanguageState::Checking;
+        const quint64 generation = m_requestGeneration;
+        QPointer<StemMixerDialog> self(this);
+        m_apiClient->fetchMusicInfo(m_music.id, [self, generation](bool ok, const QVariantMap &info) {
+            if (!self || self->m_requestGeneration != generation)
+                return;
+            const QString language = info.value(QStringLiteral("language")).toString().trimmed();
+            if (!ok || language.isEmpty())
+                self->m_languageState = LanguageState::Failed;
+            else if (language == QStringLiteral("纯音乐"))
+                self->m_languageState = LanguageState::Instrumental;
+            else
+                self->m_languageState = LanguageState::Allowed;
+            self->syncStemState();
+        });
+    }
+    if (requested && m_languageState == LanguageState::Allowed && !m_stemActive)
+        QSettings().setValue(kEnabledSetting, true);
+    if (m_languageState == LanguageState::Instrumental)
+        m_stemRequested = enabledPreference();
+    setStemActive(requested && m_languageState == LanguageState::Allowed);
+    if (!requested && m_languageState != LanguageState::Instrumental
+        && m_languageState != LanguageState::Checking)
+        m_languageState = LanguageState::Unknown;
     updateStemControls();
     updateProgress();
-    if (!supported)
+    if (m_languageState == LanguageState::Instrumental)
+        setStatus(I18n::instance().tr(QStringLiteral("stemInstrumentalTrack")));
+    else if (!supported)
         setStatus(I18n::instance().tr(QStringLiteral("stemOnlineTrackRequired")));
     else if (!loggedIn)
         setStatus(I18n::instance().tr(QStringLiteral("stemLoginRequired")));
@@ -799,6 +839,10 @@ void StemMixerDialog::syncStemState()
         setStatus(I18n::instance().tr(QStringLiteral("stemVipRequired")));
     else if (!m_stemRequested)
         setStatus(I18n::instance().tr(QStringLiteral("stemDisabled")));
+    else if (m_languageState == LanguageState::Checking)
+        setStatus(I18n::instance().tr(QStringLiteral("stemPreparing")));
+    else if (m_languageState == LanguageState::Failed)
+        setStatus(I18n::instance().tr(QStringLiteral("stemServiceUnavailable")));
 }
 
 void StemMixerDialog::persistGains()
@@ -834,6 +878,7 @@ void StemMixerDialog::setStemActive(bool active)
         return;
     }
 
+    loadCachedStems();
     m_stemActive = true;
     m_mixerOutputFailed = false;
     m_seenChunkEvents.clear();

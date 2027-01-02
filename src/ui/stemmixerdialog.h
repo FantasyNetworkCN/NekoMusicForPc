@@ -111,6 +111,8 @@ private:
     bool m_fullDownloadPending = false;
     bool m_fullDecodePending = false;
     bool m_fullReady = false;
+    enum class LanguageState { Unknown, Checking, Allowed, Instrumental, Failed };
+    LanguageState m_languageState = LanguageState::Unknown;
     bool m_stemRequested = false;
     bool m_stemActive = false;
     bool m_mixerOutputFailed = false;

@@ -144,6 +144,14 @@ void StemTest::masterVolumeFollowsEngine()
     QTRY_COMPARE(QSettings().value(volumeKey).toInt(), 39);
 }
 
+static void replyLanguage(QTcpSocket *socket, bool instrumental = false)
+{
+    socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n");
+    socket->write(instrumental ? R"({"success":true,"data":{"language":"纯音乐"}})"
+                               : R"({"success":true,"data":{"language":"中文"}})");
+    socket->disconnectFromHost();
+}
+
 void StemTest::cachedJobWithOnlyDone()
 {
     constexpr int musicId = 319804121;
@@ -162,6 +170,8 @@ void StemTest::cachedJobWithOnlyDone()
                 if (request.toLower().contains("\r\nauthorization: bearer fixture")
                     && request.toLower().contains("\r\nuser-agent: nekomusic-pc/"))
                     ++authorized;
+                if (request.startsWith("GET /api/music/info/"))
+                    return replyLanguage(socket);
                 if (request.startsWith("GET /api/music/file/319804121/stream?separate=1 ")) {
                     if (!request.toLower().contains("\r\naccept: text/event-stream"))
                         return socket->disconnectFromHost();
@@ -205,7 +215,7 @@ void StemTest::cachedJobWithOnlyDone()
                                          : fullFailed.first().first().toString()));
     QCOMPARE(streamRequests, 1);
     QCOMPARE(trackRequests, 2);
-    QCOMPARE(authorized, 3);
+    QCOMPARE(authorized, 4);
     QVERIFY(output.isEmpty());
     QVERIFY(!original->isMuted());
     QCOMPARE(engine.volume(), 0.42f);
@@ -283,6 +293,8 @@ void StemTest::followsTracksAndRestoresPreference()
                 if (!request.contains("\r\n\r\n"))
                     return;
                 const QByteArray target = request.split(' ').value(1);
+                if (target.startsWith("/api/music/info/"))
+                    return replyLanguage(socket);
                 if (target.startsWith("/api/music/file/") && target.endsWith("/stream?separate=1")) {
                     const int track = target.split('/').value(4).toInt();
                     started.append(track);
@@ -325,7 +337,7 @@ void StemTest::followsTracksAndRestoresPreference()
         QVERIFY(toggle && toggle->isEnabled() && !toggle->isChecked());
         toggle->setChecked(true);
         dialog.close();
-        QVERIFY(QSettings().value(setting).toBool());
+        QTRY_VERIFY(QSettings().value(setting).toBool());
         QTRY_COMPARE(oldDownloads.size(), 2);
 
         engine.setCurrentMusic(song(40102));
@@ -397,15 +409,39 @@ void StemTest::cachedChunksFollowTrackChanges()
     };
     QVERIFY(writeCache(firstId));
     QVERIFY(writeCache(secondId));
+    QVERIFY(writeCache(72003));
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&]() {
+        while (auto *socket = server.nextPendingConnection()) {
+            connect(socket, &QTcpSocket::readyRead, &server, [socket]() {
+                const auto request = socket->readAll();
+                QVERIFY(request.startsWith("GET /api/music/info/"));
+                replyLanguage(socket, request.contains("/72003 "));
+            });
+        }
+    });
+    Theme::setApiBase(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()));
+    ApiClient api;
     UserManager::instance().setLoginInfo(QStringLiteral("fixture"), {{QStringLiteral("isVip"), true}});
     QSettings().setValue(QStringLiteral("stem/enabled"), true);
     PlayerEngine engine;
     MusicInfo song;
     song.id = firstId;
     engine.setCurrentMusic(song);
-    StemMixerDialog dialog(nullptr, &engine);
+    StemMixerDialog dialog(&api, &engine);
     auto *mixer = dialog.findChild<StemAudioMixer *>();
     QVERIFY(mixer);
+    QTRY_VERIFY(mixer->isEnabled());
+    song.id = 72003;
+    engine.setCurrentMusic(song);
+    auto *toggle = dialog.findChild<QCheckBox *>(QStringLiteral("stemToggle"));
+    QTRY_VERIFY(toggle && !toggle->isEnabled() && !toggle->isChecked());
+    QVERIFY(!mixer->isEnabled());
+    QVERIFY(QSettings().value(QStringLiteral("stem/enabled")).toBool());
+    song.id = firstId;
+    engine.setCurrentMusic(song);
+    QTRY_VERIFY(mixer->isEnabled());
     QSignalSpy decoding(mixer, &StemAudioMixer::chunkDecoding);
     QSignalSpy playback(mixer, &StemAudioMixer::playbackActive);
 
@@ -427,6 +463,7 @@ void StemTest::cachedChunksFollowTrackChanges()
         song.id = secondId;
         engine.setCurrentMusic(song);
         QCOMPARE(dialog.findChild<StemAudioMixer *>(), mixer);
+        QTRY_VERIFY(mixer->isEnabled());
         engine.play(QUrl::fromLocalFile(wave.fileName()));
         QTRY_COMPARE_WITH_TIMEOUT(playback.size(), 2, 5000);
         QCOMPARE(playback.last().first().toInt(), 0);
@@ -443,6 +480,7 @@ void StemTest::cachedChunksFollowTrackChanges()
         song.id = secondId;
         engine.setCurrentMusic(song);
         QCOMPARE(dialog.findChild<StemAudioMixer *>(), mixer);
+        QTRY_VERIFY(mixer->isEnabled());
         mixer->processOriginalBuffer(buffer, 0);
         QCOMPARE(decoding.size(), 2);
         QCOMPARE(decoding.last().first().toInt(), 0);
