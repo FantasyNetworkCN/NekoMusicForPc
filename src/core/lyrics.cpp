@@ -104,6 +104,8 @@ QVector<LyricLine> parseRich(const QVariantMap &rich)
         line.background = row.contains(QStringLiteral("background"))
             ? row.value(QStringLiteral("background")).toBool()
             : row.value(QStringLiteral("isBG")).toBool();
+        line.agent = row.value(QStringLiteral("agent")).toString();
+        line.agentType = row.value(QStringLiteral("agentType")).toString();
         line.duet = row.contains(QStringLiteral("duet"))
             ? row.value(QStringLiteral("duet")).toBool()
             : row.value(QStringLiteral("isDuet")).toBool();

@@ -160,6 +160,28 @@ int main(int argc, char **argv)
     }
 
     {
+        QVariantMap solo{{QStringLiteral("startMs"), 1000}, {QStringLiteral("endMs"), 2000},
+                         {QStringLiteral("text"), QStringLiteral("右侧")},
+                         {QStringLiteral("agent"), QStringLiteral("v2")},
+                         {QStringLiteral("agentType"), QStringLiteral("person")},
+                         {QStringLiteral("duet"), true}};
+        QVariantMap harmony{{QStringLiteral("startMs"), 1100}, {QStringLiteral("endMs"), 1900},
+                            {QStringLiteral("text"), QStringLiteral("和声")},
+                            {QStringLiteral("background"), true}};
+        QVariantMap chorus{{QStringLiteral("startMs"), 2100}, {QStringLiteral("endMs"), 3000},
+                           {QStringLiteral("text"), QStringLiteral("合唱")},
+                           {QStringLiteral("agentType"), QStringLiteral("group")}};
+        QVariantMap rich{{QStringLiteral("lines"), QVariantList{solo, harmony, chorus}}};
+        auto result = LyricsProcessor::process(LyricsParser::parsePayload(
+            {{QStringLiteral("lyricsRich"), rich}}));
+        check(result.hasDuet && result.lines.size() == 3
+                  && result.lines[0].agent == QStringLiteral("v2") && result.lines[0].duet
+                  && result.lines[1].background && result.lines[1].duet
+                  && result.lines[2].agentType == QStringLiteral("group") && !result.lines[2].duet,
+              "保留演唱者，和声跟随主行，合唱靠左");
+    }
+
+    {
         LyricLine main;
         main.time = 1000;
         main.endTime = 2000;

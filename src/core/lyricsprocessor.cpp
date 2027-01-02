@@ -72,6 +72,8 @@ void convertExcessiveBackgroundLines(QVector<LyricLine> &lines)
             ++consecutiveBackground;
             if (i == 0 || consecutiveBackground > 1)
                 line.background = false;
+            else
+                line.duet = lines.at(i - 1).duet;
         } else {
             consecutiveBackground = 0;
         }

@@ -28,6 +28,8 @@ struct LyricLine {
     QVector<LyricWord> words;
     bool background = false;
     bool duet = false;
+    QString agent;
+    QString agentType;
 };
 
 namespace LyricsParser {
